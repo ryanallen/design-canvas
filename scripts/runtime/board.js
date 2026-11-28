@@ -39,6 +39,10 @@
   // Editing the owner's canvas through the hosted room: not the owner, who is whoever edits where the canvas lives.
   let roomGuest = false
   const $ = (sel, el = document) => el.querySelector(sel)
+  // Keys named as a Mac names them on a Mac, as Figma does: ⌘ for Ctrl, ⌥ for Alt, and Delete for the key Windows
+  // calls Backspace (Ctrl and Cmd both work, whichever is said). Every hint, tooltip, menu and the shortcuts sheet.
+  const MAC = /Mac|iPhone|iPad/.test(navigator.platform)
+  const keysSaid = (t) => (MAC && typeof t === 'string' ? t.replace(/Ctrl\+/g, '⌘').replace(/\bAlt\+/g, '⌥').replace(/⌘Backspace/g, '⌘Delete') : t)
   const h = (tag, attrs = {}, ...kids) => {
     const el = document.createElement(tag)
     for (const [k, v] of Object.entries(attrs)) {
@@ -46,7 +50,7 @@
       if (k === 'class') el.className = v
       else if (k === 'html') el.innerHTML = v
       else if (k.startsWith('on')) el.addEventListener(k.slice(2), v)
-      else el.setAttribute(k, v === true ? '' : v)
+      else el.setAttribute(k, v === true ? '' : k === 'title' ? keysSaid(v) : v)
     }
     for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid)
     return el
@@ -4759,7 +4763,7 @@
       return h('button', { type: 'button', class: `mi${m.danger ? ' danger' : ''}`, role: 'menuitem', disabled: m.disabled, onclick: (e) => { e.stopPropagation(); if (!m.keep) closeMenu(); m.run?.(e) } },
         h('span', { class: 'tick' }, m.tick ? '✓' : m.icon ? icon(m.icon) : ''),
         h('span', { class: 'grow', style: m.font ? `font-family:${m.font}` : null }, m.label),
-        m.key ? h('span', { class: 'key' }, m.key) : null,
+        m.key ? h('span', { class: 'key' }, keysSaid(m.key)) : null,
         m.more ? h('button', { type: 'button', class: 'dots', title: 'More', onclick: (e) => { e.stopPropagation(); m.more(e.currentTarget) } }, '…') : null)
     }))
     menu.classList.add('open')
@@ -4841,8 +4845,7 @@
   keysSheet.addEventListener('keydown', (e) => e.stopPropagation())
   keysSheet.addEventListener('click', (e) => e.target === keysSheet && keysSheet.close())
   function openKeys() {
-    const mac = /Mac|iPhone|iPad/.test(navigator.platform)
-    const say = (k) => (mac ? k.replace(/Ctrl\+/g, '⌘').replace(/Alt\+/g, '⌥').replace(/\bAlt\b/g, '⌥') : k)
+    const say = (k) => (MAC ? keysSaid(k).replace(/\bAlt\b/g, '⌥') : k)
     keysSheet.replaceChildren(
       h('header', {}, h('b', {}, 'Keyboard shortcuts'), h('button', { type: 'button', class: 'tool', 'aria-label': 'Close', onclick: () => keysSheet.close() }, '✕')),
       h('div', { class: 'keys-cols' }, ...SHORTCUTS.map(([group, rows]) => h('section', {}, h('h3', {}, group), ...rows.map(([k, what]) => h('div', { class: 'key-row' }, h('span', {}, what), h('kbd', {}, say(k))))))),
@@ -5350,7 +5353,7 @@
   const hintEl = $('#hint')
   let hintTimer = 0
   function hint(text, ms = 1600) {
-    hintEl.textContent = text
+    hintEl.textContent = keysSaid(text)
     hintEl.classList.add('show')
     clearTimeout(hintTimer)
     hintTimer = setTimeout(() => hintEl.classList.remove('show'), ms)
@@ -5544,7 +5547,8 @@
     else if (k === 'o' && serve) setShape('ellipse')
     else if (k === 'l' && serve) setShape(e.shiftKey ? 'arrow' : 'line')
     else if (k === 's' && serve) setShape('section')
-    else if (k === 'f' || (e.key === '!' && e.shiftKey)) fitAll()
+    // Shift+1 by the key's place, as Shift+2 and Shift+0 are: Shift makes it type ! on some keyboards, 1 on others.
+    else if (k === 'f' || (e.shiftKey && e.code === 'Digit1')) fitAll()
     else if (e.shiftKey && e.code === 'Digit2') zoomToSelection()
     else if (e.key === '=' || e.key === '+') zoomAt(view.z * 1.25, center().x, center().y)
     else if (e.key === '-') zoomAt(view.z / 1.25, center().x, center().y)

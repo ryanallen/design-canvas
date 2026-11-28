@@ -142,6 +142,7 @@ A right-click opens the menu for what is under it, never the browser's menu.
 - In a prototype, the element is picked as a click would pick it, unless it is already in the selection. So a right-click on one of several selected elements keeps them all. Its menu (the toolbar's **…**) opens there.
 - On a board object, the object is picked with its group. The menu has Copy, Paste, Duplicate, Bring forward and Send backward (Ctrl+] and Ctrl+[, past the next object it overlaps), Bring to front and Send to back (with Shift), Group, Ungroup, Flip across, Flip up and down, Wrap in a section, Zoom to selection, Select matching, Lock and Delete.
 - On empty board, the menu has Paste, Select all, Zoom to fit and the keyboard shortcuts.
+- On a Mac, menus, tooltips, hints and the shortcuts sheet name the keys as a Mac does, with Cmd and Option symbols in place of Ctrl and Alt. Either key works. Shift+1, Shift+2 and Shift+0 go by the key's place, so they work whatever a keyboard types with Shift.
 
 Text being typed keeps the browser's own right-click menu, so its spelling suggestions still work.
 

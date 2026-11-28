@@ -970,6 +970,8 @@
       open(link.href, '_blank', 'noopener')
       return
     }
+    const boxGrip = e.button === 0 && serve && chosen && e.target.closest?.('.chosen-box .grip')
+    if (boxGrip) return startChosenResize(e, boxGrip.dataset.dir)
     if (!panning && e.button === 0) {
       if (call('onPointerDown', e, { frame: f, point: p, tool, item: itemEl?.dataset.id ?? null })) return
       // While voting, a click on a note or shape casts a vote there, and a click on a vote of one's own takes it back.
@@ -1434,7 +1436,10 @@
         const b = boxAround([...chosen.items], [...chosen.frames])
         const members = [...chosen.items].map((id) => board.items.find((i) => i.id === id))
         const grouped = members.length > 1 && members.every((i) => i?.group && i.group === members[0].group)
-        itemLayer.append(h('div', { class: `chosen-box${grouped ? ' grouped' : ''}`, style: `left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px` }))
+        // As Figma's, the box round several objects has a grip at each corner that scales them all; not with screens
+        // among them (a screen's size is its prototype's), nor with anything locked.
+        const scalable = serve && !chosen.frames.size && members.length > 1 && members.every((i) => i && i.kind !== 'guide' && !isLocked(i.id))
+        itemLayer.append(h('div', { class: `chosen-box${grouped ? ' grouped' : ''}`, style: `left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px` }, ...(scalable ? ['se', 'sw', 'ne', 'nw'].map((d) => h('span', { class: `grip ${d}`, 'data-dir': d, 'aria-hidden': 'true' })) : [])))
       }
       // FigJam's quick connectors: a dot beyond each side of a picked note or shape; dragged, it draws an arrow held by
       // this one, to what it is let go on, or to a new one like it there. Clicked, it puts a new one like it on that
@@ -2776,6 +2781,70 @@
     const dir = it && over ? resizeDir(it, toWorld(e.clientX, e.clientY), e.target, true) : null
     viewport.style.cursor = dir ? RESIZE_CURSOR[`${dir.x},${dir.y}`] : ''
   })
+  /** The box round several objects pulled by a corner grip: each scales with it, as in Figma, in one undo step. Shapes,
+   *  notes, sections and pictures take a new place and size; free lines and drawings their points; titles, stamps and
+   *  lines held by objects keep their size and only move (a held line follows what holds it). Shift keeps the box's
+   *  proportions, Alt scales it from its middle. */
+  function startChosenResize(e, d) {
+    const dir = { x: d.includes('w') ? -1 : 1, y: d.includes('n') ? -1 : 1 }
+    const box0 = boxAround([...chosen.items], [])
+    if (box0.w < 1 || box0.h < 1) return
+    const its = [...chosen.items].map((id) => board.items.find((i) => i.id === id)).filter(Boolean)
+    const sized = (i) => ['note', 'rect', 'ellipse', 'diamond', 'triangle', 'section', 'image'].includes(i.kind)
+    const free = (i) => ['line', 'arrow', 'pencil'].includes(i.kind) && !i.from && !i.to
+    const held = (i) => (i.kind === 'stamp' && i.to) || (['line', 'arrow'].includes(i.kind) && (i.from || i.to))
+    const starts = new Map(its.map((i) => [i.id, { x: i.x, y: i.y, w: i.w, h: i.h, points: Array.isArray(i.points) ? [...i.points] : null }]))
+    drag = {
+      kind: 'item', id: e.pointerId, sx: e.clientX, sy: e.clientY, moved: false,
+      move: (ev, dx, dy) => {
+        const twice = ev.altKey ? 2 : 1
+        // With Shift, the side pulled further sets the scale of both, as Figma's.
+        let bw = Math.max(20, box0.w + dir.x * dx * twice)
+        let bh = Math.max(20, box0.h + dir.y * dy * twice)
+        if (ev.shiftKey) { const k = Math.abs(bw / box0.w - 1) >= Math.abs(bh / box0.h - 1) ? bw / box0.w : bh / box0.h; bw = box0.w * k; bh = box0.h * k }
+        const at = (start, len0, len, side) => (ev.altKey ? start + (len0 - len) / 2 : side < 0 ? start + len0 - len : start)
+        const X = at(box0.x, box0.w, bw, dir.x)
+        const Y = at(box0.y, box0.h, bh, dir.y)
+        const kx = bw / box0.w
+        const ky = bh / box0.h
+        for (const i of its) {
+          const o = starts.get(i.id)
+          if (held(i)) continue
+          if (sized(i)) Object.assign(i, { x: Math.round(X + (o.x - box0.x) * kx), y: Math.round(Y + (o.y - box0.y) * ky), w: Math.max(20, Math.round(o.w * kx)), h: Math.max(20, Math.round(o.h * ky)) })
+          else if (free(i) && o.points) Object.assign(i, { x: Math.round(X + (o.x - box0.x) * kx), y: Math.round(Y + (o.y - box0.y) * ky), points: o.points.map((v, n) => Math.round(v * (n % 2 ? ky : kx))) })
+          else Object.assign(i, { x: Math.round(X + (o.x - box0.x) * kx), y: Math.round(Y + (o.y - box0.y) * ky) })
+        }
+        itemBar.classList.add('dragging')
+        document.body.classList.add('item-dragging')
+        renderItems()
+        for (const el of snapEls.filter((x) => x.classList.contains('size-tag'))) el.remove()
+        snapEls = snapEls.filter((x) => !x.classList.contains('size-tag'))
+        snapEls.push(h('div', { class: 'size-tag', style: `left:${X + bw / 2}px;top:${Y + bh}px` }, `${Math.round(bw)} × ${Math.round(bh)}`))
+        world.append(...snapEls)
+      },
+      end: async (_, moved) => {
+        clearSnap()
+        itemBar.classList.remove('dragging')
+        document.body.classList.remove('item-dragging')
+        if (!moved) return
+        const events = its.filter((i) => !held(i)).map((i) => {
+          const o = starts.get(i.id)
+          const change = sized(i) ? { x: i.x, y: i.y, w: i.w, h: i.h } : free(i) && o.points ? { x: i.x, y: i.y, points: i.points } : { x: i.x, y: i.y }
+          return Object.keys(change).some((k) => JSON.stringify(change[k]) !== JSON.stringify(o[k])) ? { op: 'item', id: i.id, ...change } : null
+        }).filter(Boolean)
+        chosen.box = boxAround([...chosen.items], [...chosen.frames])
+        if (!events.length) return renderItems()
+        try {
+          await sendAll(events)
+        } catch (err) {
+          hint(err.message, 3000)
+          takeBoardAgain()
+        }
+        placeItemBar()
+      },
+    }
+    capture(e.pointerId)
+  }
   function startItemDrag(e, id) {
     const it = board.items.find((i) => i.id === id)
     if (!it) return

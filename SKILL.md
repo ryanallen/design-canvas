@@ -443,6 +443,7 @@ While editing, you select like this.
 With a selection, you can do these.
 
 - Move it. Everything selected moves together.
+- Scale it. The box round several objects has a grip at each corner, as Figma's selection does. Pulled, it scales them all in one undo step: notes, shapes, sections and pictures take a new place and size, and free lines and drawings their points. Titles, stamps and lines held by objects only move. Shift keeps the box's proportions and Alt scales it from its middle. There are no grips with a screen or anything locked among them.
 - Color it. It takes one color from its bar.
 - Delete removes its board objects.
 - **Wrap in a section** (Ctrl+Alt+G, also in the right-click menu) draws a section around them, with 60 clear on every side and its name ready to type.

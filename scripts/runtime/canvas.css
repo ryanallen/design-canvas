@@ -229,6 +229,12 @@ body.tiny .item.locked::after { display: none; }
 /* The box round a selection of several, so it reads as one thing; solid for a group. */
 .chosen-box { position: absolute; pointer-events: none; outline: calc(1.5px / var(--z, 1)) dashed var(--accent); outline-offset: calc(8px / var(--z, 1)); }
 .chosen-box.grouped { outline-style: solid; }
+/* Its corner grips sit on the corners of its outline, 8 px out, and take presses though the box itself lets them by. */
+.chosen-box .grip { position: absolute; pointer-events: auto; width: calc(10px / var(--z, 1)); height: calc(10px / var(--z, 1)); background: #fff; border: calc(1.5px / var(--z, 1)) solid var(--accent); border-radius: calc(2px / var(--z, 1)); box-sizing: border-box; }
+.chosen-box .grip.se { right: calc(-13px / var(--z, 1)); bottom: calc(-13px / var(--z, 1)); cursor: nwse-resize; }
+.chosen-box .grip.nw { left: calc(-13px / var(--z, 1)); top: calc(-13px / var(--z, 1)); cursor: nwse-resize; }
+.chosen-box .grip.ne { right: calc(-13px / var(--z, 1)); top: calc(-13px / var(--z, 1)); cursor: nesw-resize; }
+.chosen-box .grip.sw { left: calc(-13px / var(--z, 1)); bottom: calc(-13px / var(--z, 1)); cursor: nesw-resize; }
 /* The line a dragged object has caught on. */
 .snap-line { position: absolute; pointer-events: none; z-index: 50; background: rgb(255 64 129); }
 .snap-line.v { width: calc(1.5px / var(--z, 1)); margin-left: calc(-0.75px / var(--z, 1)); }

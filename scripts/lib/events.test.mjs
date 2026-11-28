@@ -128,7 +128,7 @@ test('board lines fold: an item merges, a remove drops it, a frame moves onto a 
 })
 
 test('makeBoardEvent refuses kinds, page ids and points it does not know', () => {
-  assert.throws(() => board({ op: 'item', kind: 'star' }), /kind must be one of/)
+  assert.throws(() => board({ op: 'item', kind: 'cloud' }), /kind must be one of/)
   assert.throws(() => board({ op: 'move', key: 'a.html', x: 0, y: 0, page: 'Not An Id!' }), /page is not a page id/)
   assert.throws(() => board({ op: 'item', kind: 'pencil', points: 'lots' }), /points is not a list/)
   assert.throws(() => board({ op: 'name', title: '' }), /title is required/)
@@ -187,10 +187,9 @@ test('an empty title size or guide setting is the default again', () => {
   assert.throws(() => board({ op: 'item', id: t.id, size: 'big' }), /size is not a number/)
 })
 
-test('a diamond and a triangle are shapes the board keeps', () => {
-  assert.equal(board({ op: 'item', kind: 'diamond', x: 0, y: 0, w: 200, h: 150 }).kind, 'diamond')
-  assert.equal(board({ op: 'item', kind: 'triangle', x: 0, y: 0, w: 200, h: 150 }).kind, 'triangle')
-  assert.throws(() => board({ op: 'item', kind: 'star', x: 0, y: 0 }), /kind must be one of/)
+test("FigJam's basic and flowchart outline shapes are shapes the board keeps", () => {
+  for (const kind of ['diamond', 'triangle', 'rounded', 'triangle-down', 'pentagon', 'hexagon', 'octagon', 'plus', 'arrow-left', 'arrow-right', 'chevron', 'star', 'parallelogram']) assert.equal(board({ op: 'item', kind, x: 0, y: 0, w: 200, h: 150 }).kind, kind)
+  assert.throws(() => board({ op: 'item', kind: 'cloud', x: 0, y: 0 }), /kind must be one of/)
 })
 
 test("a stroke's weight and pen: 1 to 60 thick, a highlighter or a marker", () => {

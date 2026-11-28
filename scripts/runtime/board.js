@@ -81,6 +81,7 @@
     pencil: '<path d="M10.5 2.5l3 3-8 8H2.5v-3z M9 4l3 3" stroke-linejoin="round"/>',
     stamp: '<path d="M6 2.5h4v3.5l-.8 2.5H13.5v2.5h-11V8.5h4.3L6 6z M3 13.5h10" stroke-linejoin="round" stroke-linecap="round"/>',
     rect: '<rect x="2.5" y="3.5" width="11" height="9" rx="1"/>',
+    rounded: '<rect x="2.5" y="3.5" width="11" height="9" rx="3.2"/>',
     ellipse: '<ellipse cx="8" cy="8" rx="5.8" ry="4.8"/>',
     diamond: '<path d="M8 2l6 6-6 6-6-6z" stroke-linejoin="round"/>',
     triangle: '<path d="M8 2.5l6 10.5H2z" stroke-linejoin="round"/>',
@@ -99,7 +100,26 @@
     unlock: '<rect x="3.5" y="7" width="9" height="6.5" rx="1"/><path d="M5.5 7V5a2.5 2.5 0 014.9-.7"/>',
     link: '<path d="M7 9a2.5 2.5 0 003.5 0l2-2a2.5 2.5 0 00-3.5-3.5l-.7.7M9 7a2.5 2.5 0 00-3.5 0l-2 2A2.5 2.5 0 007 12.5l.7-.7" stroke-linecap="round"/>',
   }
-  const icon = (name) => h('span', { class: 'ico', html: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">${ICONS[name] ?? ''}</svg>` })
+  // FigJam's basic and flowchart shapes that are outlines: points on a 100 × 100 grid, stretched to the shape's box.
+  const FORMS = {
+    diamond: [[50, 0], [100, 50], [50, 100], [0, 50]],
+    triangle: [[50, 0], [100, 100], [0, 100]],
+    'triangle-down': [[0, 0], [100, 0], [50, 100]],
+    pentagon: [[50, 0], [100, 38], [81, 100], [19, 100], [0, 38]],
+    hexagon: [[25, 0], [75, 0], [100, 50], [75, 100], [25, 100], [0, 50]],
+    octagon: [[30, 0], [70, 0], [100, 30], [100, 70], [70, 100], [30, 100], [0, 70], [0, 30]],
+    plus: [[35, 0], [65, 0], [65, 35], [100, 35], [100, 65], [65, 65], [65, 100], [35, 100], [35, 65], [0, 65], [0, 35], [35, 35]],
+    'arrow-left': [[100, 30], [40, 30], [40, 0], [0, 50], [40, 100], [40, 70], [100, 70]],
+    'arrow-right': [[0, 30], [60, 30], [60, 0], [100, 50], [60, 100], [60, 70], [0, 70]],
+    chevron: [[0, 0], [70, 0], [100, 50], [70, 100], [0, 100], [30, 50]],
+    star: [[50.0, 0.0], [61.8, 37.4], [97.6, 38.2], [69.0, 62.1], [79.4, 100.0], [50.0, 77.4], [20.6, 100.0], [31.0, 62.1], [2.4, 38.2], [38.2, 37.4]],
+    parallelogram: [[25, 0], [100, 0], [75, 100], [0, 100]],
+  }
+  // Every shape that holds words and a fill: a box, a rounded box, an ellipse and the outlines above.
+  const BOXES = ['rect', 'rounded', 'ellipse', ...Object.keys(FORMS)]
+  // An outline shape's icon is its own outline, drawn small.
+  const formIcon = (k) => `<polygon points="${FORMS[k].map(([x, y]) => `${(2 + x * 0.12).toFixed(1)},${(2 + y * 0.12).toFixed(1)}`).join(' ')}" stroke-linejoin="round"/>`
+  const icon = (name) => h('span', { class: 'ico', html: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">${ICONS[name] ?? (FORMS[name] ? formIcon(name) : '')}</svg>` })
   for (const el of document.querySelectorAll('[data-icon]')) el.replaceWith(Object.assign(icon(el.dataset.icon), { className: el.className }))
 
   const hooks = {}
@@ -829,8 +849,8 @@
   let tool = 'select'
   let shapeKind = store.get('shape') || 'rect'
   let spaceHeld = false
-  const DRAW = ['note', 'rect', 'ellipse', 'diamond', 'triangle', 'section', 'line', 'arrow', 'pencil', 'artboard', 'stamp']
-  const SHAPES = ['rect', 'ellipse', 'diamond', 'triangle', 'section', 'line', 'arrow', 'guide']
+  const DRAW = ['note', ...BOXES, 'section', 'line', 'arrow', 'pencil', 'artboard', 'stamp']
+  const SHAPES = [...BOXES, 'section', 'line', 'arrow', 'guide']
   /** Figma's Shift+C: the comment pins on the board shown or hidden, kept in this browser; the comment tool and the
    * Comments tab show them again. */
   function setPinsShown(on, quiet = false) {
@@ -893,7 +913,7 @@
   document.body.append(penBar)
   /** What a stamp at a point sits on: the topmost note, shape or picture there (a section only where nothing else is). */
   function stampTarget(x, y) {
-    const under = items().filter((i) => ['note', 'rect', 'ellipse', 'diamond', 'triangle', 'image', 'section'].includes(i.kind) && x >= i.x && x <= i.x + (i.w ?? 0) && y >= i.y && y <= i.y + (i.h ?? 0))
+    const under = items().filter((i) => ['note', ...BOXES, 'image', 'section'].includes(i.kind) && x >= i.x && x <= i.x + (i.w ?? 0) && y >= i.y && y <= i.y + (i.h ?? 0))
     return under.filter((i) => i.kind !== 'section').pop() ?? under.pop() ?? null
   }
   /** A stamp's fields for where it now stands: held by what is under its middle, at its place on that. */
@@ -901,7 +921,7 @@
     const on = stampTarget(x + 24, y + 24)
     return on ? { x, y, to: on.id, dx: Math.round(x - on.x), dy: Math.round(y - on.y) } : { x, y, to: '', dx: 0, dy: 0 }
   }
-  const SHAPE_NAMES = { rect: 'Rectangle (R)', ellipse: 'Ellipse', diamond: 'Diamond', triangle: 'Triangle', section: 'Section (S)', line: 'Line', arrow: 'Arrow', guide: 'Layout guide' }
+  const SHAPE_NAMES = { rect: 'Rectangle (R)', rounded: 'Rounded rectangle', ellipse: 'Ellipse (O)', diamond: 'Diamond', triangle: 'Triangle', 'triangle-down': 'Triangle pointing down', pentagon: 'Pentagon', hexagon: 'Hexagon', octagon: 'Octagon', plus: 'Plus', 'arrow-left': 'Left arrow', 'arrow-right': 'Right arrow', chevron: 'Chevron', star: 'Star', parallelogram: 'Parallelogram', section: 'Section (S)', line: 'Line', arrow: 'Arrow', guide: 'Layout guide' }
   function setShape(kind) {
     shapeKind = kind
     store.set('shape', kind)
@@ -1396,16 +1416,16 @@
   // ── board objects ──
   // A note's, shape's or title's text size, as FigJam's toolbar sets it: four steps, the second where each starts.
   // FigJam turns these about their middle; a section, line, drawing or stamp stays upright.
-  const TURNS = ['note', 'rect', 'ellipse', 'diamond', 'triangle', 'image', 'title']
+  const TURNS = ['note', ...BOXES, 'image', 'title']
   const turnOf = (it) => (TURNS.includes(it.kind) ? Number(it.rot) || 0 : 0)
   // FigJam's text alignment for a note, shape or title; with none set, each kind's own way.
   const ALIGNS = ['left', 'center', 'right']
-  const ownAlign = (kind) => (['rect', 'ellipse', 'diamond', 'triangle'].includes(kind) ? 'center' : 'left')
+  const ownAlign = (kind) => (BOXES.includes(kind) ? 'center' : 'left')
   const alignButtons = (now, pick) => ALIGNS.map((a) => h('button', { type: 'button', class: `tool${now === a ? ' on' : ''}`, title: `Align text ${a}`, 'aria-label': `Align text ${a}`, 'aria-pressed': String(now === a), onclick: () => pick(a) }, icon(`align${a}`)))
   const TEXT_SIZES = { note: [['S', 16], ['M', 22], ['L', 32], ['XL', 48]], shape: [['S', 20], ['M', 28], ['L', 40], ['XL', 60]], title: [['S', 48], ['M', 96], ['L', 160], ['XL', 240]] }
   // Several chosen step together, a title by its own four sizes.
   const chosenSizes = (kind) => (kind === 'title' ? TEXT_SIZES.title : textSizes(kind))
-  const textSizes = (kind) => (kind === 'note' ? TEXT_SIZES.note : ['rect', 'ellipse', 'diamond', 'triangle'].includes(kind) ? TEXT_SIZES.shape : null)
+  const textSizes = (kind) => (kind === 'note' ? TEXT_SIZES.note : BOXES.includes(kind) ? TEXT_SIZES.shape : null)
   const NOTE_COLORS = ['#fde68a', '#bfdbfe', '#ddd6fe', '#fbcfe8', '#bbf7d0', '#fed7aa']
   const SHAPE_COLORS = ['#8a8a96', '#3b82f6', '#a855f7', '#ec4899', '#22c55e', '#f59e0b', '#ef4444', '#ffffff']
   const SECTION_COLORS = ['#8a8a96', '#3b82f6', '#a855f7', '#ec4899', '#22c55e', '#f59e0b']
@@ -1498,10 +1518,9 @@
           : h('span', {}, 'Nothing has been put on this page yet.'))
   }
   // ── arrows that hold on: an end bound to an object or a frame is drawn at that one's edge ──
-  const BINDS = ['note', 'rect', 'ellipse', 'diamond', 'triangle', 'section']
-  const CONNECTS = ['note', 'rect', 'ellipse', 'diamond', 'triangle']
+  const BINDS = ['note', ...BOXES, 'section']
+  const CONNECTS = ['note', ...BOXES]
   // A diamond's and a triangle's corners, in hundredths of its box.
-  const FORMS = { diamond: [[50, 0], [100, 50], [50, 100], [0, 50]], triangle: [[50, 0], [100, 100], [0, 100]] }
   /** The box a `from` or `to` names on this page: a board object's (with its kind, for its outline), or a frame's. */
   function boxOfRef(ref) {
     if (!ref) return null
@@ -1596,7 +1615,7 @@
     const cls = `item ${it.kind}${picked === it.id || chosen?.items.has(it.id) ? ' on' : ''}${isLocked(it.id) ? ' locked' : ''}`
     const box = `left:${it.x}px;top:${it.y}px;width:${it.w ?? 0}px;height:${it.h ?? 0}px`
     // The one object picked shows where it resizes from: a grip at each corner, as Figma's.
-    const grip = serve && picked === it.id && !chosen && !isLocked(it.id) && ['note', 'rect', 'ellipse', 'diamond', 'triangle', 'section', 'image'].includes(it.kind) ? (cramped(it) ? ['se'] : ['se', 'sw', 'ne', 'nw']).map((d) => h('span', { class: `grip ${d}`, 'data-dir': d, 'aria-hidden': 'true' })) : null
+    const grip = serve && picked === it.id && !chosen && !isLocked(it.id) && ['note', ...BOXES, 'section', 'image'].includes(it.kind) ? (cramped(it) ? ['se'] : ['se', 'sw', 'ne', 'nw']).map((d) => h('span', { class: `grip ${d}`, 'data-dir': d, 'aria-hidden': 'true' })) : null
     // A picture from the canvas's folder, by its path there (the server serves it; a canvas.html beside it finds it).
     if (it.kind === 'image') return h('div', { class: cls, 'data-id': it.id, style: box }, /^(?:[\w-]+\/)*[\w-][\w.-]*\.(?:png|jpe?g|gif|webp|avif|svg)$/i.test(String(it.src ?? '')) ? h('img', { src: (data.pictures && /^data:image\//.test(data.pictures[it.src] ?? '') ? data.pictures[it.src] : null) ?? it.src, alt: '', draggable: 'false' }) : null, grip)
     if (it.kind === 'note') {
@@ -1604,7 +1623,7 @@
       return h('div', { class: `${cls}${by ? ' with-by' : ''}`, 'data-id': it.id, style: `${box};background:${it.color || NOTE_COLORS[0]}${num(it.size) ? `;font-size:${num(it.size)}px` : ''}${ALIGNS.includes(it.align) ? `;text-align:${it.align}` : ''}` }, ...linked(it.text), by, grip)
     }
     if (it.kind === 'title') return h('div', { class: cls, 'data-id': it.id, style: `left:${it.x}px;top:${it.y}px;${it.color ? `color:${it.color};` : ''}${it.size ? `font-size:${num(it.size)}px;` : ''}${ALIGNS.includes(it.align) ? `text-align:${it.align}` : ''}` }, it.text || 'Title')
-    if (it.kind === 'rect' || it.kind === 'ellipse') return h('div', { class: `${cls}${it.fill === 'solid' ? ' filled' : ''}`, 'data-id': it.id, style: `${box};--c:${it.color || SHAPE_COLORS[0]}` }, h('span', { class: 'txt', style: [num(it.size) ? `font-size:${num(it.size)}px` : '', ALIGNS.includes(it.align) ? `text-align:${it.align}` : ''].filter(Boolean).join(';') || null }, ...linked(it.text)), grip)
+    if (it.kind === 'rect' || it.kind === 'rounded' || it.kind === 'ellipse') return h('div', { class: `${cls}${it.fill === 'solid' ? ' filled' : ''}`, 'data-id': it.id, style: `${box};--c:${it.color || SHAPE_COLORS[0]}` }, h('span', { class: 'txt', style: [num(it.size) ? `font-size:${num(it.size)}px` : '', ALIGNS.includes(it.align) ? `text-align:${it.align}` : ''].filter(Boolean).join(';') || null }, ...linked(it.text)), grip)
     // A vote, as FigJam's: a dot; while its session goes on, only the one who cast it sees it.
     if (it.kind === 'stamp' && it.vote) {
       if (board.voting?.id === it.vote && it.by !== (me || '')) return null
@@ -1614,7 +1633,7 @@
     if (FORMS[it.kind]) {
       const form = s('svg', { class: 'form', viewBox: '0 0 100 100', preserveAspectRatio: 'none', 'aria-hidden': 'true' })
       form.append(s('polygon', { points: FORMS[it.kind].map((q) => q.join(',')).join(' ') }))
-      return h('div', { class: `${cls}${it.fill === 'solid' ? ' filled' : ''}`, 'data-id': it.id, style: `${box};--c:${it.color || SHAPE_COLORS[0]}` }, form, h('span', { class: 'txt', style: [num(it.size) ? `font-size:${num(it.size)}px` : '', ALIGNS.includes(it.align) ? `text-align:${it.align}` : ''].filter(Boolean).join(';') || null }, ...linked(it.text)), grip)
+      return h('div', { class: `${cls} poly${it.fill === 'solid' ? ' filled' : ''}`, 'data-id': it.id, style: `${box};--c:${it.color || SHAPE_COLORS[0]}` }, form, h('span', { class: 'txt', style: [num(it.size) ? `font-size:${num(it.size)}px` : '', ALIGNS.includes(it.align) ? `text-align:${it.align}` : ''].filter(Boolean).join(';') || null }, ...linked(it.text)), grip)
     }
     if (it.kind === 'section') return h('div', { class: cls, 'data-id': it.id, style: `${box};--c:${it.color || SECTION_COLORS[0]}` }, h('span', { class: 'txt' }, it.text ?? ''), grip)
     if (it.kind === 'guide') {
@@ -2383,9 +2402,9 @@
         return h('button', { type: 'button', class: `tool${on ? ' on' : ''}`, title: `Text size ${px} px`, 'aria-label': `Text size ${label}`, 'aria-pressed': String(on), onclick: () => setTextSize(it.id, px) }, label)
       }))] : []),
       // A shape's kind, changed in place as FigJam's shape menu does: its box, words and the lines bound to it kept.
-      ...(['rect', 'ellipse', 'diamond', 'triangle'].includes(it.kind) ? [h('span', { class: 'sep' }), ...['rect', 'ellipse', 'diamond', 'triangle'].map((k) => h('button', { type: 'button', class: `tool${it.kind === k ? ' on' : ''}`, title: SHAPE_NAMES[k].replace(/ \(.\)$/, ''), 'aria-label': SHAPE_NAMES[k].replace(/ \(.\)$/, ''), 'aria-pressed': String(it.kind === k), onclick: () => updateItem(it.id, { kind: k }) }, icon(k)))] : []),
+      ...(BOXES.includes(it.kind) ? [h('span', { class: 'sep' }), h('button', { type: 'button', class: 'tool', title: `${SHAPE_NAMES[it.kind].replace(/ \(.\)$/, '')}: change the shape`, 'aria-label': 'Shape', 'aria-haspopup': 'menu', onclick: (e) => openMenu(e.currentTarget, BOXES.map((k) => ({ label: SHAPE_NAMES[k].replace(/ \(.\)$/, ''), icon: k, tick: it.kind === k, run: () => updateItem(it.id, { kind: k }) }))) }, icon(it.kind), h('span', { class: 'caret' }, '▾'))] : []),
       // A shape's inside, as FigJam's fill: clear, or filled with a tint of its color.
-      ...(['rect', 'ellipse', 'diamond', 'triangle'].includes(it.kind) ? [h('span', { class: 'sep' }), ...[['', 'Outline only', '▢'], ['solid', 'Filled', '■']].map(([fill, label, glyph]) => {
+      ...(BOXES.includes(it.kind) ? [h('span', { class: 'sep' }), ...[['', 'Outline only', '▢'], ['solid', 'Filled', '■']].map(([fill, label, glyph]) => {
         const on = (it.fill || '') === fill
         return h('button', { type: 'button', class: `tool${on ? ' on' : ''}`, title: label, 'aria-label': label, 'aria-pressed': String(on), onclick: () => updateItem(it.id, { fill }) }, glyph)
       })] : []),
@@ -2861,8 +2880,8 @@
     const corner = Math.min(24 / view.z, it.w / 3, it.h / 3)
     // As in Figma, a picked object resizes from any corner, and a note or shape from any edge too (a section's border
     // moves it, and a picture keeps its proportions from a corner).
-    if (!['note', 'rect', 'ellipse', 'diamond', 'triangle', 'section', 'image'].includes(it.kind) || isLocked(it.id)) return null
-    const edges = ['note', 'rect', 'ellipse', 'diamond', 'triangle'].includes(it.kind)
+    if (!['note', ...BOXES, 'section', 'image'].includes(it.kind) || isLocked(it.id)) return null
+    const edges = ['note', ...BOXES].includes(it.kind)
     const side = (v, lo, len, zone) => (v < lo + zone ? -1 : v > lo + len - zone ? 1 : 0)
     // The bottom-right corner as ever; the other corners and the edges only where the object is big enough on the
     // screen to be moved from its middle too (zoomed far out, its grips would cover it), and a section's other corners
@@ -2902,7 +2921,7 @@
     const box0 = boxAround([...chosen.items], [])
     if (box0.w < 1 || box0.h < 1) return
     const its = [...chosen.items].map((id) => board.items.find((i) => i.id === id)).filter(Boolean)
-    const sized = (i) => ['note', 'rect', 'ellipse', 'diamond', 'triangle', 'section', 'image'].includes(i.kind)
+    const sized = (i) => ['note', ...BOXES, 'section', 'image'].includes(i.kind)
     const free = (i) => ['line', 'arrow', 'pencil'].includes(i.kind) && !i.from && !i.to
     const held = (i) => (i.kind === 'stamp' && i.to) || (['line', 'arrow'].includes(i.kind) && (i.from || i.to))
     const starts = new Map(its.map((i) => [i.id, { x: i.x, y: i.y, w: i.w, h: i.h, points: Array.isArray(i.points) ? [...i.points] : null }]))
@@ -3106,9 +3125,10 @@
   const styleOf = (src) => Object.fromEntries(['color', 'fill', 'size'].filter((k) => src[k]).map((k) => [k, src[k]]))
   /** How far a note's or shape's words reach past its foot; an ellipse holds them in the box inside its curve. */
   const overflowOf = (kind, box, el) => (kind === 'note' ? box.scrollHeight - box.clientHeight
-    : kind === 'rect' ? el.scrollHeight - box.clientHeight
+    : kind === 'rect' || kind === 'rounded' ? el.scrollHeight - box.clientHeight
     : kind === 'ellipse' ? Math.ceil(el.scrollHeight * 1.42) - box.clientHeight
-    : kind === 'diamond' || kind === 'triangle' ? Math.ceil(el.scrollHeight * 2.1) - box.clientHeight
+    // An outline shape's words have a box of their own, a share of its height: it grows until they fit that box.
+    : FORMS[kind] ? Math.ceil((el.scrollHeight * box.clientHeight) / Math.max(1, el.clientHeight)) - box.clientHeight
     : 0)
   /** The change a new text size makes: the size, and a taller box where the words would no longer fit. */
   function sizeChange(id, px) {
@@ -3151,7 +3171,7 @@
   }
   function editItemText(id) {
     const it = board.items.find((i) => i.id === id)
-    if (!it || !['note', 'title', 'rect', 'ellipse', 'diamond', 'triangle', 'section', 'line', 'arrow'].includes(it.kind)) return
+    if (!it || !['note', 'title', ...BOXES, 'section', 'line', 'arrow'].includes(it.kind)) return
     if (!serve) return
     if (isLocked(id)) return hint(LOCKED, 2000)
     const box = (it.kind === 'section' ? sectionLayer : itemLayer).querySelector(`[data-id="${id}"]`)
@@ -5254,7 +5274,7 @@
       return true
     }
     const on = stampTarget(p.x, p.y)
-    if (!on || !['note', 'rect', 'ellipse', 'diamond', 'triangle', 'image', 'title'].includes(on.kind)) return false
+    if (!on || !['note', ...BOXES, 'image', 'title'].includes(on.kind)) return false
     if (!me) { question('Your name, so your votes are yours:').then((n) => { if (n?.trim()) setName(n) }); return true }
     if (myVotes(v).length >= v.votes) { hint('No votes left. Click one of your dots to take it back.', 2200); return true }
     const x = Math.round(p.x - 14)

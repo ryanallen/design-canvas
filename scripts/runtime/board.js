@@ -2053,7 +2053,7 @@
     const blob = made && (await made)
     if (!blob) return
     const first = board.items.find((i) => i.id === (chosen ? [...chosen.items][0] : picked))
-    const name = (String(first?.text ?? '').trim().split('\n')[0].replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'board') + '.png'
+    const name = ((first ? wordsOf(first) : '').trim().split('\n')[0].replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'board') + '.png'
     save(name, blob, 'image/png')
     hint(`Saved ${name}`, 1600)
   }
@@ -3827,6 +3827,10 @@
   const ITEM_KEYS = ['kind', 'page', 'x', 'y', 'w', 'h', 'z', 'text', 'color', 'frame', 'from', 'to', 'group', 'cols', 'gutter', 'margin', 'points', 'size', 'src', 'route', 'dx', 'dy', 'weight', 'pen', 'ends', 'dash', 'fill', 'author', 'align', 'rot', 'cells', 'vote']
   /** A board object's words with each web address in them a link, as FigJam's: Ctrl or Cmd + click opens it (a plain
       click picks the object, as anywhere on it), and where nothing can be edited a plain click opens it. */
+  /** What a board object is called: its kind's name, as the shape menu says it. */
+  const kindName = (it) => (it.kind === 'stamp' && it.vote ? 'Vote' : { note: 'Note', title: 'Title', image: 'Picture', stamp: 'Stamp', pencil: 'Drawing' }[it.kind] ?? SHAPE_NAMES[it.kind]?.replace(/ \(.+\)$/, '') ?? it.kind)
+  /** A board object named with the start of its words, its formatting marks left out: Note "Ship it", Table "Name Role". */
+  const labelOf = (it, n = 40) => { const w = wordsOf(it).replace(/^\s*[-*] /gm, '').replace(/\*\*|~~?/g, '').replace(/\s+/g, ' ').trim(); return `${kindName(it)}${w ? ` "${w.slice(0, n)}${w.length > n ? '…' : ''}"` : ''}` }
   /** The words an object holds, for Find: a table's cells, a line apart, or its text. */
   const wordsOf = (it) => (it.kind === 'table' ? tableCells(it).flat().join('\n') : String(it.text ?? ''))
   /** A table's cells, always at least one row of one, every row as long as the first. */
@@ -5475,7 +5479,7 @@
       on.set(it.id, c)
     }
     const list = [...on.values()].sort((a, b) => b.n - a.n)
-    const label = (it) => `${{ note: 'Note', rect: 'Rectangle', ellipse: 'Ellipse', diamond: 'Diamond', triangle: 'Triangle', image: 'Picture', title: 'Title' }[it.kind] ?? it.kind}${it.text ? ` "${String(it.text).slice(0, 40)}${String(it.text).length > 40 ? '…' : ''}"` : ''}`
+    const label = (it) => labelOf(it)
     const rows = list.map((c) => h('div', { class: 'hist-row stamp-row' },
       h('div', { class: 'hist-head' }, h('b', {}, String(c.n)), h('span', {}, label(c.it)),
         h('button', { type: 'button', class: 'mini', onclick: () => { historySheet.close(); if ((c.it.page ?? firstPage()) !== pageId) goPage(c.it.page ?? firstPage()); pickItem(c.it.id); zoomToSelection() } }, 'Show')),
@@ -5501,7 +5505,7 @@
       on.set(it.id, c)
     }
     const list = [...on.values()].sort((a, b) => b.n - a.n)
-    const label = (it) => `${{ note: 'Note', rect: 'Rectangle', ellipse: 'Ellipse', diamond: 'Diamond', triangle: 'Triangle', section: 'Section', image: 'Picture' }[it.kind] ?? it.kind}${it.text ? ` "${String(it.text).slice(0, 40)}${String(it.text).length > 40 ? '…' : ''}"` : ''}`
+    const label = (it) => labelOf(it)
     const rows = list.map((c) => h('div', { class: 'hist-row stamp-row' },
       h('div', { class: 'hist-head' }, h('b', {}, String(c.n)), h('span', {}, label(c.it)),
         h('button', { type: 'button', class: 'mini', onclick: () => { historySheet.close(); pickItem(c.it.id); zoomToSelection() } }, 'Show')),
@@ -6160,7 +6164,7 @@
     get picked() { return picked },
     get voting() { return board.voting },
     updateItem, pickPictures, replaceBoardPicture,
-    choose, geometryOf,
+    choose, geometryOf, labelOf,
     get pages() { return pages() },
     get threads() { return threads },
     overlay, viewport, world,

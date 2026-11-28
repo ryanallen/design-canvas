@@ -68,7 +68,7 @@
     const hiddenVote = (it) => it.kind === 'stamp' && it.vote && dc.voting?.id === it.vote && it.by !== (dc.me || '')
     if (q) {
       const hit = (t) => String(t ?? '').toLowerCase().includes(q)
-      const boardName = (it) => `${{ note: 'Note', title: 'Title', rect: 'Rectangle', ellipse: 'Ellipse', diamond: 'Diamond', triangle: 'Triangle', stamp: 'Stamp', section: 'Section', line: 'Line', arrow: 'Arrow', pencil: 'Drawing', guide: 'Layout guide', image: 'Picture' }[it.kind] ?? it.kind}${it.text ? ` "${String(it.text).slice(0, 24)}"` : ''}`
+      const boardName = (it) => dc.labelOf(it, 24)
       for (const it of dc.items.filter((x) => !hiddenVote(x))) if (hit(boardName(it))) rows.push(h('button', { type: 'button', class: 'lrow board found', style: '--d:0', onclick: () => { ed.select(null, []); dc.pickItem(it.id) } }, h('span', { class: 'lk' }, '◇'), h('span', { class: 'ln' }, boardName(it))))
       for (const f of dc.frames) {
         if (hit(f.label)) rows.push(h('button', { type: 'button', class: 'lrow lframe found', style: '--d:0', onclick: () => { if (f.doc) ed.select(f, [f.doc.body]); dc.showFrame(f) } }, h('span', { class: 'lk' }, '#'), h('span', { class: 'ln' }, f.label)))
@@ -84,9 +84,9 @@
       }
     }
     for (const it of q ? [] : dc.items.filter((x) => !hiddenVote(x))) {
-      const label = it.kind === 'stamp' && it.vote ? 'Vote' : { note: 'Note', title: 'Title', rect: 'Rectangle', ellipse: 'Ellipse', diamond: 'Diamond', triangle: 'Triangle', stamp: 'Stamp', section: 'Section', line: 'Line', arrow: 'Arrow', pencil: 'Drawing', guide: 'Layout guide', image: 'Picture' }[it.kind] ?? it.kind
+      const label = dc.labelOf(it, 18)
       rows.push(h('button', { type: 'button', class: 'lrow board', style: '--d:0', onclick: () => { ed.select(null, []); dc.pickItem(it.id) } },
-        h('span', { class: 'tw' }), h('span', { class: 'lk' }, '◇'), h('span', { class: 'ln' }, `${label}${it.text ? ` "${it.text.slice(0, 18)}${it.text.length > 18 ? '…' : ''}"` : ''}`)))
+        h('span', { class: 'tw' }), h('span', { class: 'lk' }, '◇'), h('span', { class: 'ln' }, label)))
     }
     let count = 0
     for (const f of q ? [] : dc.frames) {
@@ -658,7 +658,7 @@
     const flat = ['line', 'arrow', 'pencil'].includes(it.kind)
     const n = (v) => String(Math.round(Number(v) || 0))
     const put = (k) => (v) => { const x = Math.round(Number(String(v).replace(/px$/, ''))); if (Number.isFinite(x) && (!['w', 'h'].includes(k) || x >= 8)) dc.updateItem(it.id, { [k]: x }) }
-    const words = String(it.text ?? '').trim().split('\n')[0].slice(0, 30)
+    const words = (it.kind === 'table' ? (it.cells ?? []).flat().join(' ') : String(it.text ?? '')).trim().split('\n')[0].slice(0, 30)
     return h('div', {},
       h('div', { class: 'ptitle' }, `${BOARD_NAMES[it.kind] ?? it.kind}${words ? ` "${words}"` : ''}`),
       section(flat ? 'Place' : 'Place and size', null,

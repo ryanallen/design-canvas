@@ -57,7 +57,7 @@ body.tool-hand #viewport, body.space #viewport { cursor: grab; }
 #viewport.panning { cursor: grabbing !important; }
 body.tool-comment #viewport, body.tool-note #viewport, body.tool-rect #viewport, body.tool-ellipse #viewport, body.tool-stamp #viewport, body.tool-diamond #viewport, body.tool-triangle #viewport, body.tool-rounded #viewport, body.tool-triangle-down #viewport,
 body.tool-pentagon #viewport, body.tool-hexagon #viewport, body.tool-octagon #viewport, body.tool-plus #viewport, body.tool-arrow-left #viewport,
-body.tool-arrow-right #viewport, body.tool-chevron #viewport, body.tool-star #viewport, body.tool-parallelogram #viewport,
+body.tool-arrow-right #viewport, body.tool-chevron #viewport, body.tool-star #viewport, body.tool-parallelogram #viewport, body.tool-speech #viewport, body.tool-cylinder #viewport,
 body.tool-line #viewport, body.tool-arrow #viewport, body.tool-pencil #viewport, body.tool-artboard #viewport,
 body.tool-guide #viewport { cursor: crosshair; }
 body.tool-text #viewport { cursor: text; }
@@ -207,8 +207,10 @@ body.tiny .item.locked::after { display: none; }
 .item.arrow-left .txt { inset: 30% 4% 30% 30%; }
 .item.chevron .txt { inset: 20% 22% 20% 30%; }
 .item.parallelogram .txt { inset: 18% 22%; }
+.item.speech .txt { inset: 8% 10% 28%; }
+.item.cylinder .txt { inset: 30% 10% 16%; }
 .item .form { position: absolute; left: 2px; top: 2px; width: calc(100% - 4px); height: calc(100% - 4px); overflow: visible; pointer-events: none; }
-.item .form polygon { fill: none; stroke: var(--c, #8a8a96); stroke-width: 4px; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.item .form polygon, .item .form path { fill: none; stroke: var(--c, #8a8a96); stroke-width: 4px; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
 /* A filled shape: a light tint of its color inside its outline, its words still dark enough to read. */
 .item.rect.filled, .item.rounded.filled, .item.ellipse.filled { background: color-mix(in srgb, var(--c, #8a8a96) 32%, var(--bg)); }
 .item.filled .form polygon { fill: color-mix(in srgb, var(--c, #8a8a96) 32%, var(--bg)); }

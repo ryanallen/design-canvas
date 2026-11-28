@@ -188,7 +188,7 @@ test('an empty title size or guide setting is the default again', () => {
 })
 
 test("FigJam's basic and flowchart outline shapes are shapes the board keeps", () => {
-  for (const kind of ['diamond', 'triangle', 'rounded', 'triangle-down', 'pentagon', 'hexagon', 'octagon', 'plus', 'arrow-left', 'arrow-right', 'chevron', 'star', 'parallelogram']) assert.equal(board({ op: 'item', kind, x: 0, y: 0, w: 200, h: 150 }).kind, kind)
+  for (const kind of ['diamond', 'triangle', 'rounded', 'triangle-down', 'pentagon', 'hexagon', 'octagon', 'plus', 'arrow-left', 'arrow-right', 'chevron', 'star', 'speech', 'parallelogram', 'cylinder']) assert.equal(board({ op: 'item', kind, x: 0, y: 0, w: 200, h: 150 }).kind, kind)
   assert.throws(() => board({ op: 'item', kind: 'cloud', x: 0, y: 0 }), /kind must be one of/)
 })
 

@@ -100,6 +100,8 @@
     unlock: '<rect x="3.5" y="7" width="9" height="6.5" rx="1"/><path d="M5.5 7V5a2.5 2.5 0 014.9-.7"/>',
     link: '<path d="M7 9a2.5 2.5 0 003.5 0l2-2a2.5 2.5 0 00-3.5-3.5l-.7.7M9 7a2.5 2.5 0 00-3.5 0l-2 2A2.5 2.5 0 007 12.5l.7-.7" stroke-linecap="round"/>',
   }
+  // A curve's points, for the outlines that bend: an ellipse's arc from one angle to another, in degrees.
+  const arcPoints = (cx, cy, rx, ry, a0, a1, n) => Array.from({ length: n + 1 }, (_, i) => { const a = ((a0 + ((a1 - a0) * i) / n) * Math.PI) / 180; return [Math.round((cx + rx * Math.cos(a)) * 10) / 10, Math.round((cy + ry * Math.sin(a)) * 10) / 10] })
   // FigJam's basic and flowchart shapes that are outlines: points on a 100 × 100 grid, stretched to the shape's box.
   const FORMS = {
     diamond: [[50, 0], [100, 50], [50, 100], [0, 50]],
@@ -114,11 +116,18 @@
     chevron: [[0, 0], [70, 0], [100, 50], [70, 100], [0, 100], [30, 50]],
     star: [[50.0, 0.0], [61.8, 37.4], [97.6, 38.2], [69.0, 62.1], [79.4, 100.0], [50.0, 77.4], [20.6, 100.0], [31.0, 62.1], [2.4, 38.2], [38.2, 37.4]],
     parallelogram: [[25, 0], [100, 0], [75, 100], [0, 100]],
+    // A speech bubble: a rounded box with a tail at its foot, toward the left.
+    speech: [...arcPoints(12, 12, 12, 12, 180, 270, 6), ...arcPoints(88, 12, 12, 12, 270, 360, 6), ...arcPoints(88, 66, 12, 12, 0, 90, 6), [40, 78], [20, 100], [27, 78], ...arcPoints(12, 66, 12, 12, 90, 180, 6)],
+    // A cylinder: the top of its upper rim, its sides, the bottom of its lower rim; the rest of the upper rim is drawn
+    // over it (FORM_LINES).
+    cylinder: [...arcPoints(50, 12, 50, 12, 180, 360, 18), ...arcPoints(50, 88, 50, 12, 0, 180, 18)],
   }
+  // What an outline shape draws besides its outline: the front of a cylinder's upper rim.
+  const FORM_LINES = { cylinder: 'M0,12 A50,12 0 0 0 100,12' }
   // Every shape that holds words and a fill: a box, a rounded box, an ellipse and the outlines above.
   const BOXES = ['rect', 'rounded', 'ellipse', ...Object.keys(FORMS)]
   // An outline shape's icon is its own outline, drawn small.
-  const formIcon = (k) => `<polygon points="${FORMS[k].map(([x, y]) => `${(2 + x * 0.12).toFixed(1)},${(2 + y * 0.12).toFixed(1)}`).join(' ')}" stroke-linejoin="round"/>`
+  const formIcon = (k) => `<polygon points="${FORMS[k].map(([x, y]) => `${(2 + x * 0.12).toFixed(1)},${(2 + y * 0.12).toFixed(1)}`).join(' ')}" stroke-linejoin="round"/>${k === 'cylinder' ? '<path d="M2,3.4 A6,1.4 0 0 0 14,3.4"/>' : ''}`
   const icon = (name) => h('span', { class: 'ico', html: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">${ICONS[name] ?? (FORMS[name] ? formIcon(name) : '')}</svg>` })
   for (const el of document.querySelectorAll('[data-icon]')) el.replaceWith(Object.assign(icon(el.dataset.icon), { className: el.className }))
 
@@ -921,7 +930,7 @@
     const on = stampTarget(x + 24, y + 24)
     return on ? { x, y, to: on.id, dx: Math.round(x - on.x), dy: Math.round(y - on.y) } : { x, y, to: '', dx: 0, dy: 0 }
   }
-  const SHAPE_NAMES = { rect: 'Rectangle (R)', rounded: 'Rounded rectangle', ellipse: 'Ellipse (O)', diamond: 'Diamond', triangle: 'Triangle', 'triangle-down': 'Triangle pointing down', pentagon: 'Pentagon', hexagon: 'Hexagon', octagon: 'Octagon', plus: 'Plus', 'arrow-left': 'Left arrow', 'arrow-right': 'Right arrow', chevron: 'Chevron', star: 'Star', parallelogram: 'Parallelogram', section: 'Section (S)', line: 'Line', arrow: 'Arrow', guide: 'Layout guide' }
+  const SHAPE_NAMES = { rect: 'Rectangle (R)', rounded: 'Rounded rectangle', ellipse: 'Ellipse (O)', diamond: 'Diamond', triangle: 'Triangle', 'triangle-down': 'Triangle pointing down', pentagon: 'Pentagon', hexagon: 'Hexagon', octagon: 'Octagon', plus: 'Plus', 'arrow-left': 'Left arrow', 'arrow-right': 'Right arrow', chevron: 'Chevron', star: 'Star', speech: 'Speech bubble', parallelogram: 'Parallelogram', cylinder: 'Cylinder', section: 'Section (S)', line: 'Line', arrow: 'Arrow', guide: 'Layout guide' }
   function setShape(kind) {
     shapeKind = kind
     store.set('shape', kind)
@@ -1633,6 +1642,7 @@
     if (FORMS[it.kind]) {
       const form = s('svg', { class: 'form', viewBox: '0 0 100 100', preserveAspectRatio: 'none', 'aria-hidden': 'true' })
       form.append(s('polygon', { points: FORMS[it.kind].map((q) => q.join(',')).join(' ') }))
+      if (FORM_LINES[it.kind]) form.append(s('path', { d: FORM_LINES[it.kind] }))
       return h('div', { class: `${cls} poly${it.fill === 'solid' ? ' filled' : ''}`, 'data-id': it.id, style: `${box};--c:${it.color || SHAPE_COLORS[0]}` }, form, h('span', { class: 'txt', style: [num(it.size) ? `font-size:${num(it.size)}px` : '', ALIGNS.includes(it.align) ? `text-align:${it.align}` : ''].filter(Boolean).join(';') || null }, ...linked(it.text)), grip)
     }
     if (it.kind === 'section') return h('div', { class: cls, 'data-id': it.id, style: `${box};--c:${it.color || SECTION_COLORS[0]}` }, h('span', { class: 'txt' }, it.text ?? ''), grip)

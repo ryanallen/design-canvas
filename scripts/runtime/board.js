@@ -1184,6 +1184,16 @@
       '-',
       owner() && free ? { label: 'Lock', run: () => setLock(ids, true) } : null,
       owner() && ids.some(isLocked) ? { label: 'Unlock', run: () => setLock(ids.filter(isLocked), false) } : null,
+      // FigJam's Lock all on a section: it and everything wholly inside it. Lock alone is its Lock background only.
+      ...(() => {
+        const secs = ids.map((id) => board.items.find((i) => i.id === id)).filter((i) => i?.kind === 'section')
+        if (!owner() || !secs.length) return []
+        const all = [...new Set([...ids, ...secs.flatMap((sec) => inside(sec).items)])]
+        return [
+          all.some((id) => !isLocked(id)) && all.length > ids.length ? { label: 'Lock with what is in it', run: () => setLock(all.filter((id) => !isLocked(id)), true) } : null,
+          all.length > ids.length && all.some(isLocked) ? { label: 'Unlock with what is in it', run: () => setLock(all.filter(isLocked), false) } : null,
+        ]
+      })(),
       '-',
       // What the menu was opened for, even if the selection changed while it stayed open.
       free ? { label: 'Delete', key: 'Del', danger: true, run: () => removeChosen(ids.filter((id) => board.items.some((i) => i.id === id))) } : null,

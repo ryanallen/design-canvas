@@ -2047,6 +2047,21 @@
   /** The box round some units, board objects and screens alike. */
   const unitsBox = (units) => boxAround(units.flatMap((u) => u.members), units.filter((u) => u.frame).map((u) => u.frame))
   async function moveUnits(moves) {
+    // A section moved takes what is wholly inside it, as a drag does, unless that is moving on its own already.
+    const taken = new Set(moves.flatMap((m) => [...m.members, ...(m.frame ? [m.frame] : [])]))
+    for (const m of [...moves]) {
+      if (!m.dx && !m.dy) continue
+      for (const id of m.members) {
+        const sec = board.items.find((i) => i.id === id && i.kind === 'section')
+        if (!sec) continue
+        const got = inside(sec)
+        // A line holding on to something follows it, so it isn't moved itself.
+        const free = (x) => { const it = board.items.find((i) => i.id === x); return it && !it.from && !it.to }
+        const more = got.items.filter((x) => free(x) && !taken.has(x) && taken.add(x))
+        if (more.length) moves.push({ members: more, dx: m.dx, dy: m.dy })
+        for (const k of got.frames.filter((x) => !taken.has(x) && taken.add(x))) moves.push({ members: [], frame: k, dx: m.dx, dy: m.dy })
+      }
+    }
     const sends = []
     for (const { members, frame, dx, dy } of moves) {
       if (!dx && !dy) continue
@@ -2652,6 +2667,14 @@
     const along = chosen ? { items: [...chosen.items], frames: [...chosen.frames] } : it ? (it.kind === 'section' ? inside(it) : { items: [it.id], frames: [] }) : null
     if (!along) return false
     if (it && !along.items.includes(it.id)) along.items.push(it.id)
+    // Sections among several selected take what is in them, as one picked alone does.
+    if (chosen) for (const id of [...along.items]) {
+      const sec = board.items.find((i) => i.id === id && i.kind === 'section')
+      if (!sec) continue
+      const got = inside(sec)
+      for (const x of got.items) if (!along.items.includes(x)) along.items.push(x)
+      for (const k of got.frames) if (!along.frames.includes(k)) along.frames.push(k)
+    }
     const moving = along.items.map((x) => board.items.find((i) => i.id === x)).filter((i) => i && i.kind !== 'guide' && !isLocked(i.id) && !i.from && !i.to)
     const frameList = along.frames.map((k) => allFrames.get(k)).filter((f) => f && !isLocked(f.key))
     if (!moving.length && !frameList.length) {
@@ -5219,8 +5242,10 @@
   }
   /** The board objects selected, and the frames a drag box took, go to another page at the same spot. */
   async function moveSelectionToPage(page) {
-    const list = selectedItems().filter((i) => !isLocked(i.id))
-    const keys = chosen ? [...chosen.frames].filter((k) => !isLocked(k)) : []
+    // A section goes with what is in it, screens too.
+    const list = withContents(selectedItems()).filter((i) => !isLocked(i.id))
+    const inSections = selectedItems().filter((i) => i.kind === 'section').flatMap((sec) => inside(sec).frames)
+    const keys = [...new Set([...(chosen ? [...chosen.frames] : []), ...inSections])].filter((k) => !isLocked(k))
     const title = pages().find((p) => p.id === page)?.title ?? 'that page'
     // A line or arrow joining what goes goes with it; one holding only one end of it lets go there, where it is drawn.
     const going = new Set([...list.map((i) => i.id), ...keys])

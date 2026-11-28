@@ -136,6 +136,7 @@ body:has(#thread.open) #float.open, body:has(#thread.open) #itembar.open { displ
 #panel .pc > input:not([type]) { flex: 1 1 0; min-width: 48px; }
 #panel input.n { width: 54px; flex: none !important; font-variant-numeric: tabular-nums; }
 #panel input.n.s { width: 44px; }
+#panel input.n.named { flex: 1 1 0 !important; width: auto; min-width: 54px; }
 #panel select { flex: 1; }
 #panel .export-btn { display: block; width: 100%; margin-top: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #panel input[type='range'] { flex: 1; accent-color: var(--accent); }

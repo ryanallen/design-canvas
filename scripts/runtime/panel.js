@@ -293,11 +293,15 @@
     } catch { return null }
   }
   const input = (value, onCommit, attrs = {}) => {
-    const el = value === MIXED ? h('input', { value: '', ...attrs, placeholder: 'Mixed' }) : h('input', { value: value ?? '', ...attrs })
+    // A value that is one lever (var(--gap)) shows by the lever's name (--gap), as Figma names a field's variable, with
+    // room to read it whole; a lever's name typed is that lever.
+    const name = typeof value === 'string' ? /^var\(\s*(--[\w-]+)\s*\)$/.exec(value)?.[1] : null
+    const el = value === MIXED ? h('input', { value: '', ...attrs, placeholder: 'Mixed' }) : h('input', { value: name ?? value ?? '', ...attrs, ...(name ? { title: value, class: `${attrs.class ?? ''} named`.trim() } : {}) })
     el.addEventListener('change', () => {
       const worked = /(^|\s)n(\s|$)/.test(el.className) ? sum(el.value) : null
       if (worked != null) el.value = worked
-      onCommit(el.value)
+      const v = el.value.trim()
+      onCommit(/^--[\w-]+$/.test(v) ? `var(${v})` : el.value)
     })
     el.addEventListener('keydown', (e) => {
       e.stopPropagation()
@@ -369,10 +373,8 @@
       onPick0(m ? `rgba(${parseInt(m[1], 16)}, ${parseInt(m[2], 16)}, ${parseInt(m[3], 16)}, ${alpha})` : v)
     }
     const c = h('input', { type: 'color', value: clear ? '#ffffff' : hex, class: clear ? 'clear' : null, title: clear ? 'None: pick a color' : linked ? `${linked}: a color picked here takes this element off it` : null })
-    // A color written as a lever (var(--accent)) shows the lever, so a pick is a seen choice to leave it. A lone lever
-    // shows by its name (--accent), as Figma names a fill's variable, so it fits the field; a name typed is that lever.
-    const name = /^var\(\s*(--[\w-]+)\s*\)$/.exec(linked ?? '')?.[1]
-    const t = input(name ?? linked ?? (clear ? '' : hex.toUpperCase()), (v) => onPick(/^--[\w-]+$/.test(v.trim()) ? `var(${v.trim()})` : v), { placeholder: clear ? 'None' : '', title: linked ?? null })
+    // A color written as a lever (var(--accent)) shows the lever, so a pick is a seen choice to leave it.
+    const t = input(linked ?? (clear ? '' : hex.toUpperCase()), (v) => onPick(v), { placeholder: clear ? 'None' : '' })
     c.addEventListener('change', () => onPick(c.value))
     // ▦ opens the screen's own colors under the field; one picked is written, as a color typed is.
     const more = h('button', { type: 'button', class: 'mini', title: 'Colors on this screen', 'aria-label': 'Colors on this screen', 'aria-expanded': 'false' }, '▦')

@@ -2401,7 +2401,10 @@
     const ceiling = fb?.classList.contains('open') ? Math.max(56, fb.getBoundingClientRect().bottom + 8) : 56
     const above = top.y - itemBar.offsetHeight - 8
     const below = bottom + 38
-    itemBar.style.top = `${above >= ceiling || below + itemBar.offsetHeight > innerHeight - 8 ? Math.max(ceiling, above) : below}px`
+    // Under it only where that leaves the tool bar at the foot of the screen clear.
+    const tb = document.getElementById('toolbar')?.getBoundingClientRect()
+    const floor = tb && tb.height ? tb.top - 8 : innerHeight - 8
+    itemBar.style.top = `${above >= ceiling || below + itemBar.offsetHeight > floor ? Math.max(ceiling, above) : below}px`
   }
   /** `gone` says what was lost, and holds the words, when the object turns out to have been deleted by someone else. */
   async function updateItem(id, change, gone = null) {

@@ -2720,6 +2720,8 @@
     // click that does not move, on one of several chosen together (a drag box, Ctrl+A) and not just its group, then
     // takes that one alone, as Figma does; a group selected stays selected.
     const deep = e.ctrlKey || e.metaKey
+    // Its corner resizes only once it is picked, as Figma shows handles only on what is selected.
+    const wasPicked = picked === id && !chosen
     const own = new Set([...withGroup(id), ...groupFrames(it.group)])
     const within = !deep && chosen?.items.has(id) && chosen.items.size + chosen.frames.size > 1 && !(chosen.items.size + chosen.frames.size === own.size && [...chosen.items, ...chosen.frames].every((k) => own.has(k)))
     if (!deep && !chosen?.items.has(id) && (withGroup(id).length > 1 || groupFrames(it.group).length)) chooseItems(withGroup(id), groupFrames(it.group))
@@ -2729,7 +2731,10 @@
     if (!group && isLocked(id)) return
     // Near the bottom-right corner it resizes; anywhere else it moves.
     const p = toWorld(e.clientX, e.clientY)
-    const resize = !group && ['note', 'rect', 'ellipse', 'diamond', 'triangle', 'section', 'image'].includes(it.kind) && p.x > it.x + it.w - 24 / view.z && p.y > it.y + it.h - 24 / view.z
+    // The corner is 24 px on the screen, but never more than a third of the object, so a small one zoomed out (where
+    // 24 px is all of it) is still moved by a drag: on its grip, or near the corner of one already picked.
+    const corner = Math.min(24 / view.z, it.w / 3, it.h / 3)
+    const resize = !group && ['note', 'rect', 'ellipse', 'diamond', 'triangle', 'section', 'image'].includes(it.kind) && (!!e.target.closest?.('.grip') || (wasPicked && p.x > it.x + it.w - corner && p.y > it.y + it.h - corner))
     const w0 = it.w
     const h0 = it.h
     const x0 = it.x

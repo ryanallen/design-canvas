@@ -426,7 +426,7 @@ A dragged board object catches its edges and center on those of other objects an
 
 Hold Alt over another object to see in red how far it is from what is selected, as Figma measures.
 
-Hold Shift to keep a drag (a screen's too) straight across or straight down, whichever way it has gone further. Shift also keeps a note or shape in proportion as its corner resizes it. Hold Alt while resizing to keep its middle where it is. A corner pulled with neither key catches the edges and centers near it, as a move does.
+Hold Shift to keep a drag (a screen's too) straight across or straight down, whichever way it has gone further. A note or shape picked is resized by its corner grip, as Figma resizes only what is selected; a drag anywhere on one not picked moves it, however far out the board is zoomed. Shift also keeps a note or shape in proportion as its corner resizes it. Hold Alt while resizing to keep its middle where it is. A corner pulled with neither key catches the edges and centers near it, as a move does.
 
 A line or arrow begun or ended on a note, shape, section or frame holds on to it and follows it. Dragging the line itself lets go.
 

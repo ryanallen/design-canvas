@@ -2288,6 +2288,14 @@
         h('span', { class: 'count-note' }, grouped ? `Group of ${n}` : `${n} selected`),
         ...colors.map((c) => h('button', { type: 'button', class: `swatch${same === c ? ' on' : ''}`, style: `background:${c}`, title: COLOR_NAMES[c] ?? c, 'aria-label': COLOR_NAMES[c] ?? c, 'aria-pressed': String(same === c), onclick: () => colorChosen(c) })),
         colors.length ? h('span', { class: 'sep' }) : null,
+        ...(() => {
+          // Notes and shapes chosen take one step of their own text sizes, as FigJam sizes a selection's text.
+          const sized = its.filter((i) => textSizes(i.kind))
+          if (!sized.length) return []
+          const stepOf = (i) => textSizes(i.kind).findIndex(([, px]) => px === (num(i.size) || textSizes(i.kind)[1][1]))
+          const at = sized.every((i) => stepOf(i) === stepOf(sized[0])) ? stepOf(sized[0]) : -1
+          return [...['S', 'M', 'L', 'XL'].map((label, step) => h('button', { type: 'button', class: `tool${at === step ? ' on' : ''}`, title: 'Text size', 'aria-label': `Text size ${label}`, 'aria-pressed': String(at === step), onclick: () => sizeChosen(step) }, label)), h('span', { class: 'sep' })]
+        })(),
         selectedUnits().length > 1 ? h('button', { type: 'button', class: 'tool', title: 'Align and space evenly', 'aria-haspopup': 'menu', onclick: (e) => alignMenu(e.currentTarget) }, 'Align', h('span', { class: 'caret' }, '▾')) : null,
         its.length > 1 && !grouped ? h('button', { type: 'button', class: 'tool', title: 'Group them: they move, color and delete as one (Ctrl+G)', onclick: () => groupChosen(true) }, 'Group') : null,
         anyGroup ? h('button', { type: 'button', class: 'tool', title: 'Ungroup (Ctrl+Shift+G)', onclick: () => groupChosen(false) }, 'Ungroup') : null,
@@ -2850,17 +2858,31 @@
   // A note's or shape's text size, as FigJam's toolbar sets it: four steps, the second where each starts.
   const TEXT_SIZES = { note: [['S', 16], ['M', 22], ['L', 32], ['XL', 48]], shape: [['S', 20], ['M', 28], ['L', 40], ['XL', 60]] }
   const textSizes = (kind) => (kind === 'note' ? TEXT_SIZES.note : ['rect', 'ellipse', 'diamond', 'triangle'].includes(kind) ? TEXT_SIZES.shape : null)
-  /** A new text size, the object grown in the same step where its words would no longer fit. */
-  function setTextSize(id, px) {
+  /** The change a new text size makes: the size, and a taller box where the words would no longer fit. */
+  function sizeChange(id, px) {
     const it = board.items.find((i) => i.id === id)
     const box = it && itemLayer.querySelector(`[data-id="${id}"]`)
-    if (!box) return updateItem(id, { size: px })
+    if (!box) return { size: px }
     const el = box.querySelector('.txt') ?? box
     const was = el.style.fontSize
     el.style.fontSize = `${px}px`
     const over = overflowOf(it.kind, box, el)
     el.style.fontSize = was
-    updateItem(id, { size: px, ...(over > 1 ? { h: Math.ceil(num(it.h) + over + 8) } : {}) })
+    return { size: px, ...(over > 1 ? { h: Math.ceil(num(it.h) + over + 8) } : {}) }
+  }
+  const setTextSize = (id, px) => updateItem(id, sizeChange(id, px))
+  /** Every note and shape chosen to the same step of its own sizes, in one undo step. */
+  async function sizeChosen(step) {
+    const its = [...(chosen?.items ?? [])].map((id) => board.items.find((i) => i.id === id)).filter((i) => i && textSizes(i.kind) && !isLocked(i.id))
+    const events = its.map((i) => ({ op: 'item', id: i.id, ...sizeChange(i.id, textSizes(i.kind)[step][1]) }))
+    for (const e of events) Object.assign(board.items.find((i) => i.id === e.id), { size: e.size, ...(e.h ? { h: e.h } : {}) })
+    renderItems()
+    try {
+      await sendAll(events)
+    } catch (err) {
+      hint(err.message, 3000)
+      takeBoardAgain()
+    }
   }
   function editItemText(id) {
     const it = board.items.find((i) => i.id === id)

@@ -128,10 +128,12 @@ body:has(#thread.open) #float.open, body:has(#thread.open) #itembar.open { displ
 .pf > label.scrub { cursor: ew-resize; user-select: none; touch-action: none; }
 .pc { display: flex; gap: 4px; align-items: center; min-width: 0; flex-wrap: wrap; }
 .pc .cap { display: grid; gap: 1px; flex: 1; min-width: 0; }
-.pc .cap input { width: 100%; }
+.pc .cap input, #panel .pc .cap input.n { width: 100%; }
 .pc .cap small { font-size: 10px; color: var(--ink-3); text-align: center; }
 #panel input:not([type]), #panel input[type='text'], #panel input[list], #panel select, #panel .pc input.n, #panel textarea {
   min-width: 0; background: var(--panel-2); border: 1px solid transparent; border-radius: var(--r-sm); padding: 3px 8px; height: 28px; color: var(--ink);
+  /* A value longer than its field ends in …, as Figma cuts a long variable's name; the whole of it is in the tooltip. */
+  text-overflow: ellipsis;
 }
 #panel .pc > input:not([type]) { flex: 1 1 0; min-width: 48px; }
 #panel input.n { width: 54px; flex: none !important; font-variant-numeric: tabular-nums; }

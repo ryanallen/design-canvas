@@ -297,6 +297,8 @@
     // room to read it whole; a lever's name typed is that lever.
     const name = typeof value === 'string' ? /^var\(\s*(--[\w-]+)\s*\)$/.exec(value)?.[1] : null
     const el = value === MIXED ? h('input', { value: '', ...attrs, placeholder: 'Mixed' }) : h('input', { value: name ?? value ?? '', ...attrs, ...(name ? { title: value, class: `${attrs.class ?? ''} named`.trim() } : {}) })
+    // A value cut short by its field (ended in …) is read whole in the tooltip, after the field's own name.
+    if (!name) el.addEventListener('pointerenter', () => { el.title = el.scrollWidth > el.clientWidth + 1 ? (attrs.title ? `${attrs.title}: ${el.value}` : el.value) : attrs.title ?? '' })
     el.addEventListener('change', () => {
       const worked = /(^|\s)n(\s|$)/.test(el.className) ? sum(el.value) : null
       if (worked != null) el.value = worked

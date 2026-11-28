@@ -613,6 +613,7 @@
       world.style.setProperty('--iz', 1 / view.z)
       zoomLabel.textContent = `${Math.round(view.z * 100)}%`
       document.body.classList.toggle('tiny', 1440 * view.z < 150)
+      markCramped()
       stackLabels()
     }
     if (!placeFrame) {
@@ -1566,8 +1567,8 @@
     it = { ...it, color: safeColor(it.color), x: num(it.x), y: num(it.y), w: num(it.w), h: num(it.h) }
     const cls = `item ${it.kind}${picked === it.id || chosen?.items.has(it.id) ? ' on' : ''}${isLocked(it.id) ? ' locked' : ''}`
     const box = `left:${it.x}px;top:${it.y}px;width:${it.w ?? 0}px;height:${it.h ?? 0}px`
-    // The one object picked shows where it resizes from: its bottom-right corner.
-    const grip = serve && picked === it.id && !chosen && !isLocked(it.id) && ['note', 'rect', 'ellipse', 'diamond', 'triangle', 'section', 'image'].includes(it.kind) ? h('span', { class: 'grip', 'aria-hidden': 'true' }) : null
+    // The one object picked shows where it resizes from: a grip at each corner, as Figma's.
+    const grip = serve && picked === it.id && !chosen && !isLocked(it.id) && ['note', 'rect', 'ellipse', 'diamond', 'triangle', 'section', 'image'].includes(it.kind) ? (cramped(it) ? ['se'] : ['se', 'sw', 'ne', 'nw']).map((d) => h('span', { class: `grip ${d}`, 'data-dir': d, 'aria-hidden': 'true' })) : null
     // A picture from the canvas's folder, by its path there (the server serves it; a canvas.html beside it finds it).
     if (it.kind === 'image') return h('div', { class: cls, 'data-id': it.id, style: box }, /^(?:[\w-]+\/)*[\w-][\w.-]*\.(?:png|jpe?g|gif|webp|avif|svg)$/i.test(String(it.src ?? '')) ? h('img', { src: (data.pictures && /^data:image\//.test(data.pictures[it.src] ?? '') ? data.pictures[it.src] : null) ?? it.src, alt: '', draggable: 'false' }) : null, grip)
     if (it.kind === 'note') {
@@ -2659,9 +2660,13 @@
     const xs = others.flatMap((o) => [o.x, o.x + o.w / 2, o.x + o.w].map((v) => ({ v, o })))
     const ys = others.flatMap((o) => [o.y, o.y + o.h / 2, o.y + o.h].map((v) => ({ v, o })))
     const near = (m, list) => list.reduce((best, t) => (Math.abs(t.v - m) <= SNAP_PX / view.z && (!best || Math.abs(t.v - m) < Math.abs(best.v - m)) ? t : best), null)
-    return (it) => {
-      const sx = near(it.x + it.w, xs)
-      const sy = near(it.y + it.h, ys)
+    // The edges being pulled catch: the right or bottom by default, the left or top when those are pulled. The change
+    // comes back as the move of each side (a left edge caught moves x and changes w the other way).
+    return (it, dir = { x: 1, y: 1 }) => {
+      const ex = dir.x < 0 ? it.x : it.x + it.w
+      const ey = dir.y < 0 ? it.y : it.y + it.h
+      const sx = dir.x ? near(ex, xs) : null
+      const sy = dir.y ? near(ey, ys) : null
       clearSnap()
       if (sx) {
         const top = Math.min(it.y, sx.o.y) - 12 / view.z
@@ -2671,7 +2676,9 @@
         const left = Math.min(it.x, sy.o.x) - 12 / view.z
         snapEls.push(h('div', { class: 'snap-line h', style: `top:${sy.v}px;left:${left}px;width:${Math.max(it.x + it.w, sy.o.x + sy.o.w) + 12 / view.z - left}px` }))
       }
-      return { dw: sx ? Math.round(sx.v - (it.x + it.w)) : 0, dh: sy ? Math.round(sy.v - (it.y + it.h)) : 0 }
+      const mx = sx ? Math.round(sx.v - ex) : 0
+      const my = sy ? Math.round(sy.v - ey) : 0
+      return dir.x < 0 || dir.y < 0 ? { dx: dir.x < 0 ? mx : 0, dw: dir.x < 0 ? -mx : mx, dy: dir.y < 0 ? my : 0, dh: dir.y < 0 ? -my : my } : { dx: 0, dw: mx, dy: 0, dh: my }
     }
   }
   /** The arrow keys move what is selected on the board, as Figma nudges: 1 px, 10 with Shift. A section takes what is
@@ -2751,7 +2758,29 @@
     // The corner is 24 px on the screen, but never more than a third of the object, so a small one zoomed out (where
     // 24 px is all of it) is still moved by a drag: on its grip, or near the corner of one already picked.
     const corner = Math.min(24 / view.z, it.w / 3, it.h / 3)
-    const resize = !group && ['note', 'rect', 'ellipse', 'diamond', 'triangle', 'section', 'image'].includes(it.kind) && (!!e.target.closest?.('.grip') || (wasPicked && p.x > it.x + it.w - corner && p.y > it.y + it.h - corner))
+    // As in Figma, a picked object resizes from any corner, and a note or shape from any edge too (a section's border
+    // moves it, and a picture keeps its proportions from a corner). dir says which sides move: -1 left or top, 1 right or
+    // bottom, 0 neither.
+    const sizable = !group && ['note', 'rect', 'ellipse', 'diamond', 'triangle', 'section', 'image'].includes(it.kind)
+    const edges = ['note', 'rect', 'ellipse', 'diamond', 'triangle'].includes(it.kind)
+    const side = (v, lo, len, zone) => (v < lo + zone ? -1 : v > lo + len - zone ? 1 : 0)
+    // The bottom-right corner as ever; the other corners and the edges only where the object is big enough on the
+    // screen to be moved from its middle too (zoomed far out, its grips would cover it), and a section's other corners
+    // only by their grips (its label and border move it).
+    const roomy = !cramped(it)
+    const gripDir = e.target.closest?.('.grip')?.dataset.dir ?? (e.target.closest?.('.grip') ? 'se' : '')
+    let dir = gripDir === 'se' || (gripDir && roomy) ? { x: gripDir.includes('w') ? -1 : 1, y: gripDir.includes('n') ? -1 : 1 } : null
+    if (!dir && sizable && wasPicked) {
+      const cx = side(p.x, it.x, it.w, corner)
+      const cy = side(p.y, it.y, it.h, corner)
+      const edge = 8 / view.z
+      const ex = side(p.x, it.x, it.w, edge)
+      const ey = side(p.y, it.y, it.h, edge)
+      dir = cx === 1 && cy === 1 ? { x: 1, y: 1 }
+        : cx && cy && roomy && it.kind !== 'section' ? { x: cx, y: cy }
+        : edges && roomy && (ex || ey) ? { x: ex, y: ey } : null
+    }
+    const resize = sizable && !!dir
     const w0 = it.w
     const h0 = it.h
     const x0 = it.x
@@ -2782,16 +2811,20 @@
         // A shape or note with Shift held keeps its proportions, as in Figma.
         // Alt held resizes from the middle, as in Figma: each side moves as far as the corner, the middle stays.
         const twice = resize && ev.altKey ? 2 : 1
-        if (resize && (it.kind === 'image') !== !!ev.shiftKey) {
-          const w = Math.max(40, Math.round(w0 + dx * twice))
-          Object.assign(it, { w, h: Math.max(20, Math.round((w * h0) / Math.max(1, w0))) })
-        } else if (resize) Object.assign(it, { w: Math.max(40, Math.round(w0 + dx * twice)), h: Math.max(30, Math.round(h0 + dy * twice)) })
         if (resize) {
-          Object.assign(it, ev.altKey ? { x: Math.round(x0 + (w0 - it.w) / 2), y: Math.round(y0 + (h0 - it.h) / 2) } : { x: x0, y: y0 })
-          // A plain corner pull catches the edges near it; Shift, Alt and Ctrl keep their own ways.
+          let w = dir.x ? Math.max(40, Math.round(w0 + dir.x * dx * twice)) : w0
+          let h = dir.y ? Math.max(30, Math.round(h0 + dir.y * dy * twice)) : h0
+          // From a corner, kept in proportion: a picture unless Shift is held, anything else while it is.
+          if (dir.x && dir.y && (it.kind === 'image') !== !!ev.shiftKey) h = Math.max(20, Math.round((w * h0) / Math.max(1, w0)))
+          // The sides pulled move; the ones opposite stay, or with Alt the middle stays.
+          const at = (start, len0, len, d) => Math.round(ev.altKey ? start + (len0 - len) / 2 : d < 0 ? start + len0 - len : start)
+          Object.assign(it, { w, h, x: at(x0, w0, w, dir.x), y: at(y0, h0, h, dir.y) })
+          // A plain pull catches the edges near the sides pulled; Shift, Alt and Ctrl keep their own ways.
           if (catchEdge && !ev.shiftKey && !ev.altKey && !(ev.ctrlKey || ev.metaKey) && it.kind !== 'image') {
-            const c = catchEdge(it)
-            Object.assign(it, { w: Math.max(40, it.w + c.dw), h: Math.max(30, it.h + c.dh) })
+            const c = catchEdge(it, dir)
+            const nw = Math.max(40, it.w + c.dw)
+            const nh = Math.max(30, it.h + c.dh)
+            Object.assign(it, { x: it.x + (c.dx && nw !== it.w ? it.w - nw : 0), y: it.y + (c.dy && nh !== it.h ? it.h - nh : 0), w: nw, h: nh })
           }
         } else {
           ;({ dx, dy } = straight(ev, dx, dy))
@@ -2854,6 +2887,13 @@
     }
     viewport.setPointerCapture(e.pointerId)
   }
+  /** Too small on the screen for grips at every corner: only its bottom-right one shows and works. */
+  function cramped(it) { return 24 / view.z > Math.min(Number(it.w) || 0, Number(it.h) || 0) / 3 }
+  function markCramped() {
+    const it = picked && board.items.find((i) => i.id === picked)
+    const el = it && itemLayer.querySelector(`[data-id="${picked}"]`)
+    if (el) el.classList.toggle('cramped', cramped(it))
+  }
   /** What a new object made from another keeps of its look, as FigJam's: its color, fill and text size. */
   const styleOf = (src) => Object.fromEntries(['color', 'fill', 'size'].filter((k) => src[k]).map((k) => [k, src[k]]))
   /** How far a note's or shape's words reach past its foot; an ellipse holds them in the box inside its curve. */
@@ -2902,7 +2942,7 @@
     }
     const el = box?.querySelector('.txt') ?? box
     if (!el) return
-    box.querySelector('.grip')?.remove()
+    for (const g of box.querySelectorAll('.grip')) g.remove()
     box.querySelector('.by')?.remove()
     box.classList.add('editing')
     el.contentEditable = 'plaintext-only'

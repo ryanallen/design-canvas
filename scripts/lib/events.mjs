@@ -333,6 +333,17 @@ export function makeBoardEvent(input, { now = new Date(), newId = randomId } = {
         if (!['', 'show'].includes(input.author)) throw new Error('author must be show or empty')
         event.author = input.author
       }
+      // How far a note, shape, title or picture is turned about its middle, in degrees, as FigJam's rotate: kept between
+      // -180 and 180, to a tenth; empty or 0 is upright.
+      if (input.rot != null) {
+        if (input.rot === '') event.rot = ''
+        else {
+          const r = Number(input.rot)
+          if (!Number.isFinite(r)) throw new Error('rot must be a number of degrees')
+          const n = Math.round((((((r + 180) % 360) + 360) % 360) - 180) * 10) / 10
+          event.rot = n === -180 ? 180 : n
+        }
+      }
       // Where the words sit across a note, shape or title, as FigJam's text alignment: left, center or right; empty is
       // the kind's own (a note and a title left, a shape centered).
       if (input.align != null) {

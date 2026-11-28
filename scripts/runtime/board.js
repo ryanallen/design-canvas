@@ -975,6 +975,9 @@
     }
     const boxGrip = e.button === 0 && serve && chosen && e.target.closest?.('.chosen-box .grip')
     if (boxGrip) return startChosenResize(e, boxGrip.dataset.dir)
+    const turning = e.button === 0 && serve && tool === 'select' && picked && !chosen && !spaceHeld ? board.items.find((i) => i.id === picked) : null
+    // Not where the press is on another object: that picks the other one.
+    if (turning && (!itemEl || itemEl.dataset.id === picked) && inTurnZone(turning, p)) return startTurn(e, turning)
     if (!panning && e.button === 0) {
       if (call('onPointerDown', e, { frame: f, point: p, tool, item: itemEl?.dataset.id ?? null })) return
       // While voting, a click on a note or shape casts a vote there, and a click on a vote of one's own takes it back.
@@ -1574,7 +1577,16 @@
     for (let i = 2; i < pts.length - 2; i += 2) d += ` Q${pts[i]},${pts[i + 1]} ${r((pts[i] + pts[i + 2]) / 2)},${r((pts[i + 1] + pts[i + 3]) / 2)}`
     return `${d} L${pts[pts.length - 2]},${pts[pts.length - 1]}`
   }
+  // FigJam turns these about their middle; a section, line, drawing or stamp stays upright.
+  const TURNS = ['note', 'rect', 'ellipse', 'diamond', 'triangle', 'image', 'title']
+  const turnOf = (it) => (TURNS.includes(it.kind) ? Number(it.rot) || 0 : 0)
+  /** A board object as drawn, turned where it is turned (CSS rotate, about its middle, apart from any transform). */
   function itemEl(it) {
+    const el = itemShape(it)
+    if (el && turnOf(it)) el.style.rotate = `${turnOf(it)}deg`
+    return el
+  }
+  function itemShape(it) {
     it = geometryOf(it)
     it = { ...it, color: safeColor(it.color), x: num(it.x), y: num(it.y), w: num(it.w), h: num(it.h) }
     const cls = `item ${it.kind}${picked === it.id || chosen?.items.has(it.id) ? ' on' : ''}${isLocked(it.id) ? ' locked' : ''}`
@@ -1757,7 +1769,7 @@
     return [...list, ...more.map((id) => board.items.find((i) => i.id === id)).filter((i) => i && i.kind !== 'guide')]
   }
   // Everything an object is, but where it is bound and which group it is in, which a copy is given anew; a guide's frame stays its own.
-  const COPIED = ['kind', 'x', 'y', 'w', 'h', 'text', 'color', 'points', 'from', 'to', 'group', 'size', 'z', 'cols', 'gutter', 'margin', 'frame', 'src', 'route', 'dx', 'dy', 'weight', 'pen', 'ends', 'dash', 'fill', 'author', 'align']
+  const COPIED = ['kind', 'x', 'y', 'w', 'h', 'text', 'color', 'points', 'from', 'to', 'group', 'size', 'z', 'cols', 'gutter', 'margin', 'frame', 'src', 'route', 'dx', 'dy', 'weight', 'pen', 'ends', 'dash', 'fill', 'author', 'align', 'rot']
   /** New objects like these, moved by dx, dy: a group copied is a new group, and a line holding an
    * object copied with it holds the copy; one holding something left behind lets go where it is. */
   async function placeCopies(list, dx, dy) {
@@ -2144,6 +2156,8 @@
         const sum = Math.min(...own) + Math.max(...own)
         it.points = change.points = it.points.map((v, i) => (i % 2 === k ? sum - v : v))
       }
+      // A turned object mirrored turns the other way, either flip (across or up and down) alike.
+      if (turnOf(it)) it.rot = change.rot = -turnOf(it) === -180 ? 180 : -turnOf(it)
       sends.push(change)
     }
     if (!sends.length) return hint('Nothing selected can be flipped', 1600)
@@ -2387,9 +2401,11 @@
     ].filter(Boolean))
     }
     const f = it.kind === 'guide' ? findFrame(it.frame) : null
-    const top = toScreen(f ? f.x : it.x, f ? f.y : it.y)
     itemBar.classList.add('open')
-    const el = !f && itemLayer.querySelector(`[data-id="${it.id}"]`)
+    const el = !f && (it.kind === 'section' ? sectionLayer : itemLayer).querySelector(`[data-id="${it.id}"]`)
+    // By what is drawn, so a turned object's corners are reckoned where they are.
+    const r = el && turnOf(it) ? el.getBoundingClientRect() : null
+    const top = r ? { x: r.left, y: r.top } : toScreen(f ? f.x : it.x, f ? f.y : it.y)
     barOver(top, f ? toScreen(f.x, f.y + f.H).y : el ? el.getBoundingClientRect().bottom : top.y)
   }
   /** The bar over what is picked, or under it (past its connector dots) where the top of the screen leaves no room
@@ -2399,7 +2415,8 @@
     // Never over the top bar, nor over the find bar while it is open.
     const fb = document.getElementById('findbar')
     const ceiling = fb?.classList.contains('open') ? Math.max(56, fb.getBoundingClientRect().bottom + 8) : 56
-    const above = top.y - itemBar.offsetHeight - 8
+    // 26 px clear, so the corners just outside the top of what is picked can still be pulled round to turn it.
+    const above = top.y - itemBar.offsetHeight - 26
     const below = bottom + 38
     // Under it only where that leaves the tool bar at the foot of the screen clear.
     const tb = document.getElementById('toolbar')?.getBoundingClientRect()
@@ -2761,6 +2778,66 @@
   }
   /** Shift held while dragging keeps the move to one axis, the one it has gone further along, as in Figma. */
   const straight = (ev, dx, dy) => (ev?.shiftKey ? (Math.abs(dx) >= Math.abs(dy) ? { dx, dy: 0 } : { dx: 0, dy }) : { dx, dy })
+  /** A turnable object's box, unturned: its own size, or a title's as laid out. */
+  function turnBox(it) {
+    if (it.w != null && it.h != null) return { x: num(it.x), y: num(it.y), w: num(it.w), h: num(it.h) }
+    const el = itemLayer.querySelector(`[data-id="${it.id}"]`)
+    return { x: num(it.x), y: num(it.y), w: el?.offsetWidth ?? 0, h: el?.offsetHeight ?? 0 }
+  }
+  /** A board point in a turned object's own frame (turned back about its middle). */
+  function toOwnFrame(p, b, deg) {
+    if (!deg) return p
+    const t = (-deg * Math.PI) / 180
+    const cx = b.x + b.w / 2
+    const cy = b.y + b.h / 2
+    return { x: cx + (p.x - cx) * Math.cos(t) - (p.y - cy) * Math.sin(t), y: cy + (p.x - cx) * Math.sin(t) + (p.y - cy) * Math.cos(t) }
+  }
+  /** Just outside a corner of the picked object, as Figma's rotate: 18 px on the screen beyond it. */
+  function inTurnZone(it, p) {
+    if (!TURNS.includes(it.kind) || isLocked(it.id)) return false
+    const b = turnBox(it)
+    if (!b.w || !b.h) return false
+    const q = toOwnFrame(p, b, turnOf(it))
+    if (q.x >= b.x && q.x <= b.x + b.w && q.y >= b.y && q.y <= b.y + b.h) return false
+    const zone = 18 / view.z
+    const cx = q.x < b.x + b.w / 2 ? b.x : b.x + b.w
+    const cy = q.y < b.y + b.h / 2 ? b.y : b.y + b.h
+    return Math.abs(q.x - cx) <= zone && Math.abs(q.y - cy) <= zone
+  }
+  const TURN_CURSOR = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M6 15a7 7 0 0 1 12-7" fill="none" stroke="white" stroke-width="4" stroke-linecap="round"/><path d="M6 15a7 7 0 0 1 12-7" fill="none" stroke="black" stroke-width="1.6" stroke-linecap="round"/><path d="M19 4v5h-5" fill="none" stroke="black" stroke-width="1.6" stroke-linejoin="round"/></svg>')}") 12 12, alias`
+  /** A picked object turned by a drag from just outside its corner, about its middle; Shift keeps to steps of 15°. */
+  function startTurn(e, it) {
+    const b = turnBox(it)
+    const c = { x: b.x + b.w / 2, y: b.y + b.h / 2 }
+    const p0 = toWorld(e.clientX, e.clientY)
+    const a0 = Math.atan2(p0.y - c.y, p0.x - c.x)
+    const r0 = turnOf(it)
+    drag = {
+      kind: 'item', id: e.pointerId, sx: e.clientX, sy: e.clientY, moved: false,
+      move: (ev) => {
+        const q = toWorld(ev.clientX, ev.clientY)
+        let r = r0 + ((Math.atan2(q.y - c.y, q.x - c.x) - a0) * 180) / Math.PI
+        if (ev.shiftKey) r = Math.round(r / 15) * 15
+        r = Math.round((((((r + 180) % 360) + 360) % 360) - 180) * 10) / 10
+        it.rot = r === -180 ? 180 : r
+        itemBar.classList.add('dragging')
+        document.body.classList.add('item-dragging')
+        renderItems()
+        for (const el of snapEls.filter((x) => x.classList.contains('size-tag'))) el.remove()
+        snapEls = snapEls.filter((x) => !x.classList.contains('size-tag'))
+        snapEls.push(h('div', { class: 'size-tag', style: `left:${c.x}px;top:${b.y + b.h}px` }, `${Math.round(it.rot)}°`))
+        world.append(...snapEls)
+      },
+      end: async (_, moved) => {
+        clearSnap()
+        itemBar.classList.remove('dragging')
+        document.body.classList.remove('item-dragging')
+        if (!moved) return
+        updateItem(it.id, { rot: it.rot || '' })
+      },
+    }
+    capture(e.pointerId)
+  }
   /** Which sides a press at p resizes (-1 left or top, 1 right or bottom, 0 neither), or null when it moves the object. */
   function resizeDir(it, p, target, wasPicked) {
     // The corner is 24 px on the screen, but never more than a third of the object, so a small one zoomed out (where
@@ -2775,6 +2852,8 @@
     // screen to be moved from its middle too (zoomed far out, its grips would cover it), and a section's other corners
     // only by their grips (its label and border move it).
     const roomy = !cramped(it)
+    // A turned object's edges are its own: the press is read in its frame.
+    p = toOwnFrame(p, { x: it.x, y: it.y, w: it.w, h: it.h }, turnOf(it))
     const gripDir = target?.closest?.('.grip')?.dataset.dir ?? (target?.closest?.('.grip') ? 'se' : '')
     if (gripDir === 'se' || (gripDir && roomy)) return { x: gripDir.includes('w') ? -1 : 1, y: gripDir.includes('n') ? -1 : 1 }
     if (!wasPicked) return null
@@ -2792,6 +2871,8 @@
   viewport.addEventListener('pointermove', (e) => {
     if (drag || !serve || chosen || !picked) { if (viewport.style.cursor && !drag) viewport.style.cursor = ''; return }
     const it = board.items.find((i) => i.id === picked)
+    const under = e.target.closest?.('.item')?.dataset.id
+    if (it && (!under || under === picked) && inTurnZone(it, toWorld(e.clientX, e.clientY))) { viewport.style.cursor = TURN_CURSOR; return }
     const over = e.target.closest?.('.item')?.dataset.id === picked
     const dir = it && over ? resizeDir(it, toWorld(e.clientX, e.clientY), e.target, true) : null
     viewport.style.cursor = dir ? RESIZE_CURSOR[`${dir.x},${dir.y}`] : ''
@@ -2911,15 +2992,27 @@
         // Alt held resizes from the middle, as in Figma: each side moves as far as the corner, the middle stays.
         const twice = resize && ev.altKey ? 2 : 1
         if (resize) {
-          let w = dir.x ? Math.max(40, Math.round(w0 + dir.x * dx * twice)) : w0
-          let h = dir.y ? Math.max(30, Math.round(h0 + dir.y * dy * twice)) : h0
+          // A turned object is pulled along its own sides: the drag is read in its frame.
+          const t = (turnOf(it) * Math.PI) / 180
+          const ldx = dx * Math.cos(t) + dy * Math.sin(t)
+          const ldy = -dx * Math.sin(t) + dy * Math.cos(t)
+          let w = dir.x ? Math.max(40, Math.round(w0 + dir.x * ldx * twice)) : w0
+          let h = dir.y ? Math.max(30, Math.round(h0 + dir.y * ldy * twice)) : h0
           // From a corner, kept in proportion: a picture unless Shift is held, anything else while it is.
           if (dir.x && dir.y && (it.kind === 'image') !== !!ev.shiftKey) h = Math.max(20, Math.round((w * h0) / Math.max(1, w0)))
-          // The sides pulled move; the ones opposite stay, or with Alt the middle stays.
+          // The sides pulled move; the ones opposite stay, or with Alt the middle stays. Turned, the middle moves half
+          // the growth along its own axes, turned back into the board's.
           const at = (start, len0, len, d) => Math.round(ev.altKey ? start + (len0 - len) / 2 : d < 0 ? start + len0 - len : start)
-          Object.assign(it, { w, h, x: at(x0, w0, w, dir.x), y: at(y0, h0, h, dir.y) })
+          if (!t) Object.assign(it, { w, h, x: at(x0, w0, w, dir.x), y: at(y0, h0, h, dir.y) })
+          else {
+            const sx = ev.altKey ? 0 : (dir.x * (w - w0)) / 2
+            const sy = ev.altKey ? 0 : (dir.y * (h - h0)) / 2
+            const cx = x0 + w0 / 2 + sx * Math.cos(t) - sy * Math.sin(t)
+            const cy = y0 + h0 / 2 + sx * Math.sin(t) + sy * Math.cos(t)
+            Object.assign(it, { w, h, x: Math.round(cx - w / 2), y: Math.round(cy - h / 2) })
+          }
           // A plain pull catches the edges near the sides pulled; Shift, Alt and Ctrl keep their own ways.
-          if (catchEdge && !ev.shiftKey && !ev.altKey && !(ev.ctrlKey || ev.metaKey) && it.kind !== 'image') {
+          if (catchEdge && !t && !ev.shiftKey && !ev.altKey && !(ev.ctrlKey || ev.metaKey) && it.kind !== 'image') {
             const c = catchEdge(it, dir)
             const nw = Math.max(40, it.w + c.dw)
             const nh = Math.max(30, it.h + c.dh)
@@ -3573,7 +3666,7 @@
   const future = []
   let openStep = null
   let replaying = false
-  const ITEM_KEYS = ['kind', 'page', 'x', 'y', 'w', 'h', 'z', 'text', 'color', 'frame', 'from', 'to', 'group', 'cols', 'gutter', 'margin', 'points', 'size', 'src', 'route', 'dx', 'dy', 'weight', 'pen', 'ends', 'dash', 'fill', 'author', 'align', 'vote']
+  const ITEM_KEYS = ['kind', 'page', 'x', 'y', 'w', 'h', 'z', 'text', 'color', 'frame', 'from', 'to', 'group', 'cols', 'gutter', 'margin', 'points', 'size', 'src', 'route', 'dx', 'dy', 'weight', 'pen', 'ends', 'dash', 'fill', 'author', 'align', 'rot', 'vote']
   /** A board object's words with each web address in them a link, as FigJam's: Ctrl or Cmd + click opens it (a plain
       click picks the object, as anywhere on it), and where nothing can be edited a plain click opens it. */
   function linked(text) {

@@ -670,7 +670,9 @@
           img.onload = () => { const k = Math.min(1, 1200 / Math.max(1, img.naturalWidth)); dc.updateItem(it.id, { w: Math.max(8, Math.round(img.naturalWidth * k)), h: Math.max(8, Math.round(img.naturalHeight * k)) }) }
           img.src = document.querySelector(`.item[data-id="${it.id}"] img`)?.src ?? it.src
         } }, 'Original size')) : null,
-        flat || it.w == null ? null : field('W · H', input(n(it.w), put('w'), { class: 'n', 'aria-label': 'Width' }), input(n(it.h), put('h'), { class: 'n', 'aria-label': 'Height' }))))
+        flat || it.w == null ? null : field('W · H', input(n(it.w), put('w'), { class: 'n', 'aria-label': 'Width' }), input(n(it.h), put('h'), { class: 'n', 'aria-label': 'Height' })),
+        // How far it is turned, as Figma's rotation field: typed in degrees, 0 upright.
+        ['note', 'rect', 'ellipse', 'diamond', 'triangle', 'image', 'title'].includes(it.kind) ? field('Rotation', input(`${Math.round((Number(it.rot) || 0) * 10) / 10}°`, (v) => { const r = Number(String(v).replace(/°\s*$/, '').trim()); if (Number.isFinite(r)) dc.updateItem(it.id, { rot: r || '' }) }, { class: 'n', 'aria-label': 'Rotation' })) : null))
   }
   function drawPropsFor() {
     const el = ed.primary()

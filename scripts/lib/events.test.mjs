@@ -331,3 +331,16 @@ test('a note, shape or title keeps its text alignment; anything else is refused'
   assert.equal(foldBoard([add, edit]).items.find((i) => i.id === add.id).align, 'right')
   assert.throws(() => makeBoardEvent({ op: 'item', id: add.id, align: 'justify', name: 'Ana' }), /align must be/)
 })
+
+test('a board object keeps how far it is turned, between -180 and 180', () => {
+  const add = makeBoardEvent({ op: 'item', kind: 'rect', page: 'p1', x: 0, y: 0, w: 200, h: 100, name: 'Ana' })
+  const turn = (rot) => makeBoardEvent({ op: 'item', id: add.id, rot, name: 'Ana' }).rot
+  assert.equal(turn(30), 30)
+  assert.equal(turn(390), 30)
+  assert.equal(turn(-200), 160)
+  assert.equal(turn(180), 180)
+  assert.equal(turn(-180), 180)
+  assert.equal(turn(12.345), 12.3)
+  assert.equal(turn(''), '')
+  assert.throws(() => turn('left'), /rot must be/)
+})

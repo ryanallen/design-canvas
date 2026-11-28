@@ -82,6 +82,7 @@
     stamp: '<path d="M6 2.5h4v3.5l-.8 2.5H13.5v2.5h-11V8.5h4.3L6 6z M3 13.5h10" stroke-linejoin="round" stroke-linecap="round"/>',
     rect: '<rect x="2.5" y="3.5" width="11" height="9" rx="1"/>',
     rounded: '<rect x="2.5" y="3.5" width="11" height="9" rx="3.2"/>',
+    table: '<rect x="2" y="3" width="12" height="10" rx="1"/><path d="M2 6.5h12M2 10h12M6 3v10M10 3v10"/>',
     ellipse: '<ellipse cx="8" cy="8" rx="5.8" ry="4.8"/>',
     diamond: '<path d="M8 2l6 6-6 6-6-6z" stroke-linejoin="round"/>',
     triangle: '<path d="M8 2.5l6 10.5H2z" stroke-linejoin="round"/>',
@@ -858,8 +859,8 @@
   let tool = 'select'
   let shapeKind = store.get('shape') || 'rect'
   let spaceHeld = false
-  const DRAW = ['note', ...BOXES, 'section', 'line', 'arrow', 'pencil', 'artboard', 'stamp']
-  const SHAPES = [...BOXES, 'section', 'line', 'arrow', 'guide']
+  const DRAW = ['note', ...BOXES, 'table', 'section', 'line', 'arrow', 'pencil', 'artboard', 'stamp']
+  const SHAPES = [...BOXES, 'table', 'section', 'line', 'arrow', 'guide']
   /** Figma's Shift+C: the comment pins on the board shown or hidden, kept in this browser; the comment tool and the
    * Comments tab show them again. */
   function setPinsShown(on, quiet = false) {
@@ -930,7 +931,7 @@
     const on = stampTarget(x + 24, y + 24)
     return on ? { x, y, to: on.id, dx: Math.round(x - on.x), dy: Math.round(y - on.y) } : { x, y, to: '', dx: 0, dy: 0 }
   }
-  const SHAPE_NAMES = { rect: 'Rectangle (R)', rounded: 'Rounded rectangle', ellipse: 'Ellipse (O)', diamond: 'Diamond', triangle: 'Triangle', 'triangle-down': 'Triangle pointing down', pentagon: 'Pentagon', hexagon: 'Hexagon', octagon: 'Octagon', plus: 'Plus', 'arrow-left': 'Left arrow', 'arrow-right': 'Right arrow', chevron: 'Chevron', star: 'Star', speech: 'Speech bubble', parallelogram: 'Parallelogram', cylinder: 'Cylinder', section: 'Section (S)', line: 'Line', arrow: 'Arrow', guide: 'Layout guide' }
+  const SHAPE_NAMES = { rect: 'Rectangle (R)', rounded: 'Rounded rectangle', ellipse: 'Ellipse (O)', diamond: 'Diamond', triangle: 'Triangle', 'triangle-down': 'Triangle pointing down', pentagon: 'Pentagon', hexagon: 'Hexagon', octagon: 'Octagon', plus: 'Plus', 'arrow-left': 'Left arrow', 'arrow-right': 'Right arrow', chevron: 'Chevron', star: 'Star', speech: 'Speech bubble', parallelogram: 'Parallelogram', cylinder: 'Cylinder', table: 'Table', section: 'Section (S)', line: 'Line', arrow: 'Arrow', guide: 'Layout guide' }
   function setShape(kind) {
     shapeKind = kind
     store.set('shape', kind)
@@ -1333,7 +1334,10 @@
     // board itself: the object is the one under the pointer.
     // What is under it may be a line's own path: a level line's box is 0 tall, so its object is found from the path.
     const itemEl = e.target.closest('.item') ?? document.elementsFromPoint(e.clientX, e.clientY).map((el) => el.closest?.('.item:not(.guide)')).find(Boolean)
-    if (itemEl && tool === 'select') return editItemText(itemEl.dataset.id)
+    if (itemEl && tool === 'select') {
+      const cell = document.elementsFromPoint(e.clientX, e.clientY).map((el) => el.closest?.('.item.table .cell')).find(Boolean)
+      return editItemText(itemEl.dataset.id, cell ? { r: Number(cell.dataset.r), c: Number(cell.dataset.c) } : null)
+    }
     call('onDblClick', e, { frame: frameAt(e.clientX, e.clientY), point: toWorld(e.clientX, e.clientY) })
   })
   viewport.addEventListener('pointerleave', () => call('onHover', null, null))
@@ -1527,8 +1531,8 @@
           : h('span', {}, 'Nothing has been put on this page yet.'))
   }
   // ── arrows that hold on: an end bound to an object or a frame is drawn at that one's edge ──
-  const BINDS = ['note', ...BOXES, 'section']
-  const CONNECTS = ['note', ...BOXES]
+  const BINDS = ['note', ...BOXES, 'table', 'section']
+  const CONNECTS = ['note', ...BOXES, 'table']
   // A diamond's and a triangle's corners, in hundredths of its box.
   /** The box a `from` or `to` names on this page: a board object's (with its kind, for its outline), or a frame's. */
   function boxOfRef(ref) {
@@ -1624,12 +1628,18 @@
     const cls = `item ${it.kind}${picked === it.id || chosen?.items.has(it.id) ? ' on' : ''}${isLocked(it.id) ? ' locked' : ''}`
     const box = `left:${it.x}px;top:${it.y}px;width:${it.w ?? 0}px;height:${it.h ?? 0}px`
     // The one object picked shows where it resizes from: a grip at each corner, as Figma's.
-    const grip = serve && picked === it.id && !chosen && !isLocked(it.id) && ['note', ...BOXES, 'section', 'image'].includes(it.kind) ? (cramped(it) ? ['se'] : ['se', 'sw', 'ne', 'nw']).map((d) => h('span', { class: `grip ${d}`, 'data-dir': d, 'aria-hidden': 'true' })) : null
+    const grip = serve && picked === it.id && !chosen && !isLocked(it.id) && ['note', ...BOXES, 'table', 'section', 'image'].includes(it.kind) ? (cramped(it) ? ['se'] : ['se', 'sw', 'ne', 'nw']).map((d) => h('span', { class: `grip ${d}`, 'data-dir': d, 'aria-hidden': 'true' })) : null
     // A picture from the canvas's folder, by its path there (the server serves it; a canvas.html beside it finds it).
     if (it.kind === 'image') return h('div', { class: cls, 'data-id': it.id, style: box }, /^(?:[\w-]+\/)*[\w-][\w.-]*\.(?:png|jpe?g|gif|webp|avif|svg)$/i.test(String(it.src ?? '')) ? h('img', { src: (data.pictures && /^data:image\//.test(data.pictures[it.src] ?? '') ? data.pictures[it.src] : null) ?? it.src, alt: '', draggable: 'false' }) : null, grip)
     if (it.kind === 'note') {
       const by = it.author === 'show' && it.by ? h('span', { class: 'by', contenteditable: 'false' }, it.by) : null
       return h('div', { class: `${cls}${by ? ' with-by' : ''}`, 'data-id': it.id, style: `${box};background:${it.color || NOTE_COLORS[0]}${num(it.size) ? `;font-size:${num(it.size)}px` : ''}${ALIGNS.includes(it.align) ? `;text-align:${it.align}` : ''}` }, ...formatted(it.text), by, grip)
+    }
+    // A table, as FigJam's: its cells in rows and columns sharing its box, each holding words formatted as a note's.
+    if (it.kind === 'table') {
+      const rows = tableCells(it)
+      return h('div', { class: cls, 'data-id': it.id, style: `${box};--c:${it.color || SHAPE_COLORS[0]};grid-template-columns:repeat(${rows[0].length},minmax(0,1fr));grid-template-rows:repeat(${rows.length},minmax(0,1fr))` },
+        ...rows.flatMap((row, r) => row.map((text, c) => h('div', { class: `cell${r === 0 ? ' head' : ''}`, 'data-r': r, 'data-c': c }, ...formatted(text)))), grip)
     }
     if (it.kind === 'title') return h('div', { class: cls, 'data-id': it.id, style: `left:${it.x}px;top:${it.y}px;${it.color ? `color:${it.color};` : ''}${it.size ? `font-size:${num(it.size)}px;` : ''}${ALIGNS.includes(it.align) ? `text-align:${it.align}` : ''}` }, it.text || 'Title')
     if (it.kind === 'rect' || it.kind === 'rounded' || it.kind === 'ellipse') return h('div', { class: `${cls}${it.fill === 'solid' ? ' filled' : ''}`, 'data-id': it.id, style: `${box};--c:${it.color || SHAPE_COLORS[0]}` }, h('span', { class: 'txt', style: [num(it.size) ? `font-size:${num(it.size)}px` : '', ALIGNS.includes(it.align) ? `text-align:${it.align}` : ''].filter(Boolean).join(';') || null }, ...formatted(it.text)), grip)
@@ -1814,7 +1824,7 @@
     return [...list, ...more.map((id) => board.items.find((i) => i.id === id)).filter((i) => i && i.kind !== 'guide')]
   }
   // Everything an object is, but where it is bound and which group it is in, which a copy is given anew; a guide's frame stays its own.
-  const COPIED = ['kind', 'x', 'y', 'w', 'h', 'text', 'color', 'points', 'from', 'to', 'group', 'size', 'z', 'cols', 'gutter', 'margin', 'frame', 'src', 'route', 'dx', 'dy', 'weight', 'pen', 'ends', 'dash', 'fill', 'author', 'align', 'rot']
+  const COPIED = ['kind', 'x', 'y', 'w', 'h', 'text', 'color', 'points', 'from', 'to', 'group', 'size', 'z', 'cols', 'gutter', 'margin', 'frame', 'src', 'route', 'dx', 'dy', 'weight', 'pen', 'ends', 'dash', 'fill', 'author', 'align', 'rot', 'cells']
   /** New objects like these, moved by dx, dy: a group copied is a new group, and a line holding an
    * object copied with it holds the copy; one holding something left behind lets go where it is. */
   async function placeCopies(list, dx, dy) {
@@ -2413,6 +2423,15 @@
       }))] : []),
       // A shape's kind, changed in place as FigJam's shape menu does: its box, words and the lines bound to it kept.
       ...(BOXES.includes(it.kind) ? [h('span', { class: 'sep' }), h('button', { type: 'button', class: 'tool', title: `${SHAPE_NAMES[it.kind].replace(/ \(.\)$/, '')}: change the shape`, 'aria-label': 'Shape', 'aria-haspopup': 'menu', onclick: (e) => openMenu(e.currentTarget, BOXES.map((k) => ({ label: SHAPE_NAMES[k].replace(/ \(.\)$/, ''), icon: k, tick: it.kind === k, run: () => updateItem(it.id, { kind: k }) }))) }, icon(it.kind), h('span', { class: 'caret' }, '▾'))] : []),
+      // A table's rows and columns, one added after the others or the last one taken away.
+      ...(it.kind === 'table' ? (() => {
+        const rows = tableCells(it)
+        return [h('span', { class: 'sep' }), h('span', { class: 'grp' },
+          h('button', { type: 'button', class: 'tool', title: 'Add a row at the foot', onclick: () => reshapeTable(it, 'row+') }, '+ Row'),
+          h('button', { type: 'button', class: 'tool', title: 'Add a column at the right', onclick: () => reshapeTable(it, 'col+') }, '+ Column'),
+          rows.length > 1 ? h('button', { type: 'button', class: 'tool', title: 'Take away the last row', onclick: () => reshapeTable(it, 'row-') }, '− Row') : null,
+          rows[0].length > 1 ? h('button', { type: 'button', class: 'tool', title: 'Take away the last column', onclick: () => reshapeTable(it, 'col-') }, '− Column') : null)]
+      })() : []),
       // A shape's inside, as FigJam's fill: clear, or filled with a tint of its color.
       ...(BOXES.includes(it.kind) ? [h('span', { class: 'sep' }), ...[['', 'Outline only', '▢'], ['solid', 'Filled', '■']].map(([fill, label, glyph]) => {
         const on = (it.fill || '') === fill
@@ -2890,8 +2909,8 @@
     const corner = Math.min(24 / view.z, it.w / 3, it.h / 3)
     // As in Figma, a picked object resizes from any corner, and a note or shape from any edge too (a section's border
     // moves it, and a picture keeps its proportions from a corner).
-    if (!['note', ...BOXES, 'section', 'image'].includes(it.kind) || isLocked(it.id)) return null
-    const edges = ['note', ...BOXES].includes(it.kind)
+    if (!['note', ...BOXES, 'table', 'section', 'image'].includes(it.kind) || isLocked(it.id)) return null
+    const edges = ['note', ...BOXES, 'table'].includes(it.kind)
     const side = (v, lo, len, zone) => (v < lo + zone ? -1 : v > lo + len - zone ? 1 : 0)
     // The bottom-right corner as ever; the other corners and the edges only where the object is big enough on the
     // screen to be moved from its middle too (zoomed far out, its grips would cover it), and a section's other corners
@@ -2931,7 +2950,7 @@
     const box0 = boxAround([...chosen.items], [])
     if (box0.w < 1 || box0.h < 1) return
     const its = [...chosen.items].map((id) => board.items.find((i) => i.id === id)).filter(Boolean)
-    const sized = (i) => ['note', ...BOXES, 'section', 'image'].includes(i.kind)
+    const sized = (i) => ['note', ...BOXES, 'table', 'section', 'image'].includes(i.kind)
     const free = (i) => ['line', 'arrow', 'pencil'].includes(i.kind) && !i.from && !i.to
     const held = (i) => (i.kind === 'stamp' && i.to) || (['line', 'arrow'].includes(i.kind) && (i.from || i.to))
     const starts = new Map(its.map((i) => [i.id, { x: i.x, y: i.y, w: i.w, h: i.h, points: Array.isArray(i.points) ? [...i.points] : null }]))
@@ -3179,8 +3198,9 @@
       takeBoardAgain()
     }
   }
-  function editItemText(id) {
+  function editItemText(id, at = null) {
     const it = board.items.find((i) => i.id === id)
+    if (it?.kind === 'table') return editCell(id, at ?? { r: 0, c: 0 })
     if (!it || !['note', 'title', ...BOXES, 'section', 'line', 'arrow'].includes(it.kind)) return
     if (!serve) return
     if (isLocked(id)) return hint(LOCKED, 2000)
@@ -3231,6 +3251,61 @@
       else if ((e.code === 'Digit8' || k === '8' || k === '*') && e.shiftKey) { e.preventDefault(); bulletLine() }
     })
   }
+  /** A table's cell typed in, as FigJam's: its words as written while typed; Tab goes on to the next cell (Shift+Tab
+   *  back), a new row coming after the last; Escape, or a click away, ends it. Each cell typed is one undo step, and the
+   *  table grows down where its words no longer fit. */
+  function editCell(id, at) {
+    const it = board.items.find((i) => i.id === id)
+    if (!it || !serve) return
+    if (isLocked(id)) return hint(LOCKED, 2000)
+    const box = itemLayer.querySelector(`[data-id="${id}"]`)
+    const rows = tableCells(it)
+    const r = Math.min(Math.max(0, at.r), rows.length - 1)
+    const c = Math.min(Math.max(0, at.c), rows[0].length - 1)
+    const el = box?.querySelector(`.cell[data-r="${r}"][data-c="${c}"]`)
+    if (!el) return
+    for (const g of box.querySelectorAll('.grip')) g.remove()
+    box.classList.add('editing')
+    el.textContent = rows[r][c]
+    el.contentEditable = 'plaintext-only'
+    el.focus({ preventScroll: true })
+    document.getSelection().selectAllChildren(el)
+    let next = null
+    const done = async () => {
+      el.removeEventListener('blur', done)
+      el.contentEditable = 'false'
+      const text = el.innerText.replace(/\n$/, '')
+      const over = box.scrollHeight - box.clientHeight
+      const cells = rows.map((row) => [...row])
+      cells[r][c] = text
+      const grows = next && next.r >= cells.length
+      if (grows) cells.push(cells[0].map(() => ''))
+      const h = grows ? Math.round(num(it.h) + num(it.h) / rows.length) : over > 1 ? Math.ceil(num(it.h) + over + 8) : null
+      box.classList.remove('editing')
+      if (text !== rows[r][c] || h) await updateItem(id, { cells, ...(h ? { h } : {}) }, { said: "That table was deleted, so what you typed wasn't kept.", words: text })
+      else renderItems()
+      if (next) {
+        renderItems()
+        editCell(id, next)
+      }
+      if (boardMissed && !pending) { boardMissed = false; refreshBoard() }
+    }
+    el.addEventListener('blur', done)
+    el.addEventListener('keydown', (e) => {
+      e.stopPropagation()
+      if (e.key === 'Escape') { e.preventDefault(); el.blur() }
+      else if (e.key === 'Tab') {
+        e.preventDefault()
+        const n = r * rows[0].length + c + (e.shiftKey ? -1 : 1)
+        if (n >= 0) next = { r: Math.floor(n / rows[0].length), c: n % rows[0].length }
+        el.blur()
+      } else if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+        const k = e.key.toLowerCase()
+        if (k === 'b' && !e.shiftKey) { e.preventDefault(); wrapWords('**') }
+        else if (k === 'x' && e.shiftKey) { e.preventDefault(); wrapWords('~~') }
+      }
+    })
+  }
   /** The words picked while typing wrapped in a format's marks, or let out of them when they are already in them; with
    *  nothing picked, the marks go in with the cursor between them. */
   function wrapWords(mark) {
@@ -3252,7 +3327,7 @@
       document.execCommand('insertText', false, '- ')
     }
   }
-  const BOARD_WORD = { note: 'note', title: 'title', ...Object.fromEntries(BOXES.map((k) => [k, 'shape'])), section: 'section', line: 'line', arrow: 'arrow' }
+  const BOARD_WORD = { note: 'note', title: 'title', ...Object.fromEntries(BOXES.map((k) => [k, 'shape'])), table: 'table', section: 'section', line: 'line', arrow: 'arrow' }
   async function newTitle(p) {
     if (!serve) return
     const id = await addItem({ kind: 'title', x: p.x, y: p.y, text: 'Title' })
@@ -3357,12 +3432,12 @@
           }
         } else {
           if (!moved || w < 10) {
-            w = kind === 'note' ? 360 : kind === 'section' ? 1600 : 400
-            hgt = kind === 'note' ? 260 : kind === 'section' ? 1000 : 300
+            w = kind === 'note' ? 360 : kind === 'section' ? 1600 : kind === 'table' ? 540 : 400
+            hgt = kind === 'note' ? 260 : kind === 'section' ? 1000 : kind === 'table' ? 180 : 300
             x = p.x
             y = p.y
           }
-          item = { kind, x, y, w, h: hgt, ...(kind === 'note' ? { text: '', color: NOTE_COLORS[0] } : kind === 'section' ? { text: 'Section' } : {}) }
+          item = { kind, x, y, w, h: hgt, ...(kind === 'note' ? { text: '', color: NOTE_COLORS[0] } : kind === 'section' ? { text: 'Section' } : kind === 'table' ? { cells: [['', '', ''], ['', '', ''], ['', '', '']] } : {}) }
         }
         const id = await addItem(item)
         if (kind !== 'pencil') setTool('select')
@@ -3741,9 +3816,25 @@
   const future = []
   let openStep = null
   let replaying = false
-  const ITEM_KEYS = ['kind', 'page', 'x', 'y', 'w', 'h', 'z', 'text', 'color', 'frame', 'from', 'to', 'group', 'cols', 'gutter', 'margin', 'points', 'size', 'src', 'route', 'dx', 'dy', 'weight', 'pen', 'ends', 'dash', 'fill', 'author', 'align', 'rot', 'vote']
+  const ITEM_KEYS = ['kind', 'page', 'x', 'y', 'w', 'h', 'z', 'text', 'color', 'frame', 'from', 'to', 'group', 'cols', 'gutter', 'margin', 'points', 'size', 'src', 'route', 'dx', 'dy', 'weight', 'pen', 'ends', 'dash', 'fill', 'author', 'align', 'rot', 'cells', 'vote']
   /** A board object's words with each web address in them a link, as FigJam's: Ctrl or Cmd + click opens it (a plain
       click picks the object, as anywhere on it), and where nothing can be edited a plain click opens it. */
+  /** A table's cells, always at least one row of one, every row as long as the first. */
+  function tableCells(it) {
+    const rows = Array.isArray(it.cells) && it.cells.length && Array.isArray(it.cells[0]) && it.cells[0].length ? it.cells : [['']]
+    return rows.map((r) => rows[0].map((_, c) => String(r?.[c] ?? '')))
+  }
+  /** A row or column added after the others, or the last one taken away, the table growing or shrinking by one of them. */
+  function reshapeTable(it, change) {
+    const rows = tableCells(it).map((r) => [...r])
+    const cols = rows[0].length
+    const rowH = num(it.h) / rows.length
+    const colW = num(it.w) / cols
+    if (change === 'row+') return updateItem(it.id, { cells: [...rows, rows[0].map(() => '')], h: Math.round(num(it.h) + rowH) })
+    if (change === 'col+') return updateItem(it.id, { cells: rows.map((r) => [...r, '']), w: Math.round(num(it.w) + colW) })
+    if (change === 'row-' && rows.length > 1) return updateItem(it.id, { cells: rows.slice(0, -1), h: Math.max(40, Math.round(num(it.h) - rowH)) })
+    if (change === 'col-' && cols > 1) return updateItem(it.id, { cells: rows.map((r) => r.slice(0, -1)), w: Math.max(60, Math.round(num(it.w) - colW)) })
+  }
   /** A note's or shape's words as FigJam formats them: a line begun "- " or "* " a bullet, **bold**, ~struck~ (or
    *  ~~struck~~), links as links. Built as elements, never as markup. */
   function formatted(text) {

@@ -343,3 +343,11 @@ test('a board object keeps how far it is turned, between -180 and 180', () => {
   assert.equal(turn(''), '')
   assert.throws(() => turn('left'), /rot must be/)
 })
+
+test("a table keeps its cells, rows of words of one length, as FigJam's table", () => {
+  const add = board({ op: 'item', kind: 'table', x: 0, y: 0, w: 300, h: 120, cells: [['a', 'b'], ['c', 4]] })
+  assert.deepEqual(add.cells, [['a', 'b'], ['c', '4']])
+  assert.throws(() => board({ op: 'item', kind: 'table', x: 0, y: 0, cells: [['a', 'b'], ['c']] }), /cells must be rows/)
+  assert.throws(() => board({ op: 'item', kind: 'table', x: 0, y: 0, cells: 'a' }), /cells must be rows/)
+  assert.throws(() => board({ op: 'item', kind: 'table', x: 0, y: 0, cells: Array.from({ length: 51 }, () => ['x']) }), /cells must be rows/)
+})

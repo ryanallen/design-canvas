@@ -652,7 +652,7 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 4000)
     dc.hint(`Saved ${name}`, 1600)
   }
-  const BOARD_NAMES = { note: 'Note', title: 'Title', rect: 'Rectangle', rounded: 'Rounded rectangle', ellipse: 'Ellipse', diamond: 'Diamond', triangle: 'Triangle', 'triangle-down': 'Triangle', pentagon: 'Pentagon', hexagon: 'Hexagon', octagon: 'Octagon', plus: 'Plus', 'arrow-left': 'Left arrow', 'arrow-right': 'Right arrow', chevron: 'Chevron', star: 'Star', speech: 'Speech bubble', parallelogram: 'Parallelogram', cylinder: 'Cylinder', stamp: 'Stamp', section: 'Section', line: 'Line', arrow: 'Arrow', pencil: 'Drawing', image: 'Picture' }
+  const BOARD_NAMES = { note: 'Note', title: 'Title', rect: 'Rectangle', rounded: 'Rounded rectangle', ellipse: 'Ellipse', diamond: 'Diamond', triangle: 'Triangle', 'triangle-down': 'Triangle', pentagon: 'Pentagon', hexagon: 'Hexagon', octagon: 'Octagon', plus: 'Plus', 'arrow-left': 'Left arrow', 'arrow-right': 'Right arrow', chevron: 'Chevron', star: 'Star', speech: 'Speech bubble', parallelogram: 'Parallelogram', cylinder: 'Cylinder', table: 'Table', stamp: 'Stamp', section: 'Section', line: 'Line', arrow: 'Arrow', pencil: 'Drawing', image: 'Picture' }
   /** A board object's place and, where it has one, its size, each written when typed, as dragging writes them. */
   function boardItemSection(it) {
     const flat = ['line', 'arrow', 'pencil'].includes(it.kind)
@@ -672,7 +672,7 @@
         } }, 'Original size')) : null,
         flat || it.w == null ? null : field('W · H', input(n(it.w), put('w'), { class: 'n', 'aria-label': 'Width' }), input(n(it.h), put('h'), { class: 'n', 'aria-label': 'Height' })),
         // How far it is turned, as Figma's rotation field: typed in degrees, 0 upright.
-        !['section', 'line', 'arrow', 'pencil', 'stamp', 'guide'].includes(it.kind) ? field('Rotation', input(`${Math.round((Number(it.rot) || 0) * 10) / 10}°`, (v) => { const r = Number(String(v).replace(/°\s*$/, '').trim()); if (Number.isFinite(r)) dc.updateItem(it.id, { rot: r || '' }) }, { class: 'n', 'aria-label': 'Rotation' })) : null))
+        !['section', 'line', 'arrow', 'pencil', 'stamp', 'guide', 'table'].includes(it.kind) ? field('Rotation', input(`${Math.round((Number(it.rot) || 0) * 10) / 10}°`, (v) => { const r = Number(String(v).replace(/°\s*$/, '').trim()); if (Number.isFinite(r)) dc.updateItem(it.id, { rot: r || '' }) }, { class: 'n', 'aria-label': 'Rotation' })) : null))
   }
   function drawPropsFor() {
     const el = ed.primary()

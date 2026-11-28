@@ -266,7 +266,7 @@ const colorOf = (value) => {
   if (c === '' || /^(#[0-9a-f]{3,8}|[a-z]{3,20}|(?:rgb|hsl)a?\([\d.,%\s/]+\))$/i.test(c)) return c
   throw new Error('color is not a color')
 }
-const BOARD_KINDS = ['note', 'title', 'rect', 'rounded', 'ellipse', 'diamond', 'triangle', 'triangle-down', 'pentagon', 'hexagon', 'octagon', 'plus', 'arrow-left', 'arrow-right', 'chevron', 'star', 'speech', 'parallelogram', 'cylinder', 'stamp', 'section', 'line', 'arrow', 'pencil', 'guide', 'image']
+const BOARD_KINDS = ['note', 'title', 'rect', 'rounded', 'ellipse', 'diamond', 'triangle', 'triangle-down', 'pentagon', 'hexagon', 'octagon', 'plus', 'arrow-left', 'arrow-right', 'chevron', 'star', 'speech', 'parallelogram', 'cylinder', 'table', 'stamp', 'section', 'line', 'arrow', 'pencil', 'guide', 'image']
 /** An image on the board: a picture file in the canvas's folder, by its path there, never an address elsewhere. */
 const imageSrc = (value) => {
   const s = typeof value === 'string' ? value.trim() : ''
@@ -362,6 +362,12 @@ export function makeBoardEvent(input, { now = new Date(), newId = randomId } = {
       }
       // A title's type size, in board pixels; an empty one is the default again.
       if (input.size != null) event.size = input.size === '' ? '' : Math.min(400, Math.max(12, coord(input.size, 'size')))
+      // A table's cells, row by row, as FigJam's table: words only, up to 50 rows of 20.
+      if (input.cells != null) {
+        const rows = input.cells
+        if (!Array.isArray(rows) || !rows.length || rows.length > 50 || !rows.every((r) => Array.isArray(r) && r.length && r.length <= 20 && r.length === rows[0].length)) throw new Error('cells must be rows of the same number of cells, up to 50 of 20')
+        event.cells = rows.map((r) => r.map((c) => String(c ?? '').slice(0, 2000)))
+      }
       if (input.points != null) {
         if (!Array.isArray(input.points) || input.points.length > 4000) throw new Error('points is not a list of numbers')
         event.points = input.points.map((v, i) => coord(v, `points[${i}]`))

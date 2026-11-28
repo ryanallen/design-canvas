@@ -1562,7 +1562,9 @@
   /** What a line drawn from or to this point holds on to: the smallest note or shape under it, else
    * a frame, else the smallest section — a section lies under everything it holds. */
   function bindAt(p) {
-    const under = items().filter((i) => BINDS.includes(i.kind) && p.x >= i.x && p.x <= i.x + i.w && p.y >= i.y && p.y <= i.y + i.h)
+    // A turned object holds what is begun on it as drawn: the point is read in its frame.
+    const on = (i) => { const q = toOwnFrame(p, i, turnOf(i)); return q.x >= i.x && q.x <= i.x + i.w && q.y >= i.y && q.y <= i.y + i.h }
+    const under = items().filter((i) => BINDS.includes(i.kind) && on(i))
     under.sort((a, b) => a.w * a.h - b.w * b.h)
     const shape = under.find((i) => i.kind !== 'section')
     if (shape) return shape.id
@@ -1682,7 +1684,8 @@
   function inside(b) {
     const within = (x, y, w, hh) => x >= b.x && y >= b.y && x + w <= b.x + b.w && y + hh <= b.y + b.h
     return {
-      items: items().map(geometryOf).filter((i) => i.kind !== 'guide' && within(i.x, i.y, i.w ?? 0, i.h ?? 0)).map((i) => i.id),
+      // As drawn: a turned object is inside when its turned corners are.
+      items: items().filter((i) => i.kind !== 'guide').filter((i) => { const d = drawnBox(i); return within(d.x, d.y, d.w, d.h) }).map((i) => i.id),
       frames: frames().filter((f) => within(f.x, f.y, f.W, f.H)).map((f) => f.key),
     }
   }

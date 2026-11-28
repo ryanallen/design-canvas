@@ -1116,7 +1116,8 @@
         field('Style', h('span', { class: 'val' }, el.classList[0] ? `.${el.classList[0]}` : el.localName)),
         field('Font', fontBox(S('font-family'), fams, (v) => set({ 'font-family': v }))),
         field('Weight', select(['100', '200', '300', '400', '500', '600', '700', '800', '900'], S('font-weight'), (v) => set({ 'font-weight': v })), input(across((x, k) => num(k.fontSize)),(v) => set({ 'font-size': px(v) }), { class: 'n', title: 'Size' })),
-        field('Line · Letter', input(across((x, k) => (k.lineHeight === 'normal' ? 'normal' : num(k.lineHeight))),(v) => set({ 'line-height': v === 'normal' ? 'normal' : px(v) }), { class: 'n', title: 'Line height' }), input(across((x, k) => (k.letterSpacing === 'normal' ? 'normal' : num(k.letterSpacing))),(v) => set({ 'letter-spacing': v === 'normal' ? 'normal' : px(v) }), { class: 'n', title: 'Letter spacing' })),
+        // As Figma shows them: line height left to the font is Auto, letter spacing left to it is 0.
+        field('Line · Letter', input(across((x, k) => (k.lineHeight === 'normal' ? 'Auto' : num(k.lineHeight))),(v) => set({ 'line-height': /^(auto|normal)$/i.test(v.trim()) ? 'normal' : px(v) }), { class: 'n', title: 'Line height' }), input(across((x, k) => (k.letterSpacing === 'normal' ? '0' : num(k.letterSpacing))),(v) => set({ 'letter-spacing': /^normal$/i.test(v.trim()) ? 'normal' : px(v) }), { class: 'n', title: 'Letter spacing' })),
         // Figma's Paragraph spacing (the space after it) and Paragraph indent (its first line pushed in).
         field('Paragraph', input(across((x, k) => num(k.marginBottom)), (v) => set({ 'margin-bottom': px(v) }), { class: 'n', title: 'Space after the paragraph', 'aria-label': 'Paragraph spacing' }), input(across((x, k) => num(k.textIndent)), (v) => set({ 'text-indent': px(v) }), { class: 'n', title: 'How far its first line is pushed in', 'aria-label': 'Paragraph indent' })),
         block ? (() => {

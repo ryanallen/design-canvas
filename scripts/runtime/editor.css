@@ -162,7 +162,7 @@ body:has(#thread.open) #float.open, body:has(#thread.open) #itembar.open { displ
 #panel input[type='color']::-webkit-color-swatch-wrapper { padding: 0; }
 #panel input[type='color']::-webkit-color-swatch { border: 0; border-radius: 50%; }
 #panel input[type='color']::-moz-color-swatch { border: 0; border-radius: 50%; }
-#panel .colorf input:not([type]) { flex: 1; width: 0; min-width: 60px; padding: 3px 6px; }
+#panel .colorf input:not([type]) { flex: 1; width: 0; min-width: 60px; padding: 3px 4px; }
 .colorf .alpha { font-size: 11px; color: var(--ink-3); flex: none; }
 /* No color set: an empty swatch crossed by a line, as Figma shows none. */
 #panel input[type='color'].clear::-webkit-color-swatch { background: linear-gradient(135deg, transparent 46%, #e5484d 46% 54%, transparent 54%) !important; }

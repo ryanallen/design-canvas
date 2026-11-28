@@ -2849,6 +2849,8 @@
     }
     viewport.setPointerCapture(e.pointerId)
   }
+  /** What a new object made from another keeps of its look, as FigJam's: its color, fill and text size. */
+  const styleOf = (src) => Object.fromEntries(['color', 'fill', 'size'].filter((k) => src[k]).map((k) => [k, src[k]]))
   /** How far a note's or shape's words reach past its foot; an ellipse holds them in the box inside its curve. */
   const overflowOf = (kind, box, el) => (kind === 'note' ? box.scrollHeight - box.clientHeight
     : kind === 'rect' ? el.scrollHeight - box.clientHeight
@@ -3025,7 +3027,7 @@
             if (from && (!to || to === start)) {
               const src = board.items.find((i) => i.id === from.from)
               if (src) {
-                const made = await addItem({ kind: src.kind, x: Math.round(last.x - src.w / 2), y: Math.round(last.y - src.h / 2), w: src.w, h: src.h, text: '', ...(src.color ? { color: src.color } : {}) })
+                const made = await addItem({ kind: src.kind, x: Math.round(last.x - src.w / 2), y: Math.round(last.y - src.h / 2), w: src.w, h: src.h, text: '', ...styleOf(src) })
                 if (made) { to = made; from.made = made }
               }
             }
@@ -3074,7 +3076,7 @@
     }
     x = Math.round(x)
     y = Math.round(y)
-    const made = await addItem({ kind: src.kind, x, y, w: src.w, h: src.h, text: '', ...(src.color ? { color: src.color } : {}) })
+    const made = await addItem({ kind: src.kind, x, y, w: src.w, h: src.h, text: '', ...styleOf(src) })
     if (!made) return
     const a = [src.x + src.w / 2 + (dx * src.w) / 2, src.y + src.h / 2 + (dy * src.h) / 2]
     const b = [x + src.w / 2 - (dx * src.w) / 2, y + src.h / 2 - (dy * src.h) / 2]

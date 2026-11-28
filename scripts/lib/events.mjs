@@ -333,6 +333,12 @@ export function makeBoardEvent(input, { now = new Date(), newId = randomId } = {
         if (!['', 'show'].includes(input.author)) throw new Error('author must be show or empty')
         event.author = input.author
       }
+      // Where the words sit across a note, shape or title, as FigJam's text alignment: left, center or right; empty is
+      // the kind's own (a note and a title left, a shape centered).
+      if (input.align != null) {
+        if (!['', 'left', 'center', 'right'].includes(input.align)) throw new Error('align must be left, center, right or empty')
+        event.align = input.align
+      }
       // An arrow's heads: at its end alone (empty), or at both ends.
       if (input.ends != null) {
         if (!['', 'both'].includes(input.ends)) throw new Error('ends must be both or empty')

@@ -324,3 +324,10 @@ test('a change to a deleted board object is refused, unless it makes it anew', a
   assert.equal(boardRefused(gone, { ...note, text: 'Back' }), null)
   assert.equal(boardRefused(gone, { op: 'remove', id: 'n1' }), null)
 })
+
+test('a note, shape or title keeps its text alignment; anything else is refused', () => {
+  const add = makeBoardEvent({ op: 'item', kind: 'note', page: 'p1', x: 0, y: 0, w: 200, h: 100, text: 'Hi', name: 'Ana' })
+  const edit = makeBoardEvent({ op: 'item', id: add.id, align: 'right', name: 'Ana' })
+  assert.equal(foldBoard([add, edit]).items.find((i) => i.id === add.id).align, 'right')
+  assert.throws(() => makeBoardEvent({ op: 'item', id: add.id, align: 'justify', name: 'Ana' }), /align must be/)
+})

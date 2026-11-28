@@ -73,6 +73,9 @@
     select: '<path d="M4 2.5l8.5 5.2-3.8.9 2.2 4.1-1.6.8-2.2-4.1L4.5 12z" fill="currentColor" stroke="none"/>',
     hand: '<path d="M5.5 8V3.5a1 1 0 012 0V7m0-3.5v-1a1 1 0 012 0V7m0-3a1 1 0 012 0v3.5m0-2a1 1 0 012 0V10a4.5 4.5 0 01-4.5 4.5h-.6a4 4 0 01-3.2-1.6L2.7 10a1 1 0 011.5-1.3L5.5 10" stroke-linecap="round" stroke-linejoin="round"/>',
     text: '<path d="M3 4V2.5h10V4M8 2.5v11M6 13.5h4" stroke-linecap="round" stroke-linejoin="round"/>',
+    alignleft: '<path d="M2.5 4h11M2.5 8h7M2.5 12h9" stroke-linecap="round"/>',
+    aligncenter: '<path d="M2.5 4h11M4.5 8h7M3.5 12h9" stroke-linecap="round"/>',
+    alignright: '<path d="M2.5 4h11M6.5 8h7M4.5 12h9" stroke-linecap="round"/>',
     artboard: '<path d="M5 1.5v13M11 1.5v13M1.5 5h13M1.5 11h13" stroke-linecap="round"/>',
     note: '<path d="M2.5 2.5h11v7l-4 4h-7z M13.5 9.5h-4v4" stroke-linejoin="round"/>',
     pencil: '<path d="M10.5 2.5l3 3-8 8H2.5v-3z M9 4l3 3" stroke-linejoin="round"/>',
@@ -1389,6 +1392,10 @@
 
   // ── board objects ──
   // A note's, shape's or title's text size, as FigJam's toolbar sets it: four steps, the second where each starts.
+  // FigJam's text alignment for a note, shape or title; with none set, each kind's own way.
+  const ALIGNS = ['left', 'center', 'right']
+  const ownAlign = (kind) => (['rect', 'ellipse', 'diamond', 'triangle'].includes(kind) ? 'center' : 'left')
+  const alignButtons = (now, pick) => ALIGNS.map((a) => h('button', { type: 'button', class: `tool${now === a ? ' on' : ''}`, title: `Align text ${a}`, 'aria-label': `Align text ${a}`, 'aria-pressed': String(now === a), onclick: () => pick(a) }, icon(`align${a}`)))
   const TEXT_SIZES = { note: [['S', 16], ['M', 22], ['L', 32], ['XL', 48]], shape: [['S', 20], ['M', 28], ['L', 40], ['XL', 60]], title: [['S', 48], ['M', 96], ['L', 160], ['XL', 240]] }
   // Several chosen step together, a title by its own four sizes.
   const chosenSizes = (kind) => (kind === 'title' ? TEXT_SIZES.title : textSizes(kind))
@@ -1578,10 +1585,10 @@
     if (it.kind === 'image') return h('div', { class: cls, 'data-id': it.id, style: box }, /^(?:[\w-]+\/)*[\w-][\w.-]*\.(?:png|jpe?g|gif|webp|avif|svg)$/i.test(String(it.src ?? '')) ? h('img', { src: (data.pictures && /^data:image\//.test(data.pictures[it.src] ?? '') ? data.pictures[it.src] : null) ?? it.src, alt: '', draggable: 'false' }) : null, grip)
     if (it.kind === 'note') {
       const by = it.author === 'show' && it.by ? h('span', { class: 'by', contenteditable: 'false' }, it.by) : null
-      return h('div', { class: `${cls}${by ? ' with-by' : ''}`, 'data-id': it.id, style: `${box};background:${it.color || NOTE_COLORS[0]}${num(it.size) ? `;font-size:${num(it.size)}px` : ''}` }, ...linked(it.text), by, grip)
+      return h('div', { class: `${cls}${by ? ' with-by' : ''}`, 'data-id': it.id, style: `${box};background:${it.color || NOTE_COLORS[0]}${num(it.size) ? `;font-size:${num(it.size)}px` : ''}${ALIGNS.includes(it.align) ? `;text-align:${it.align}` : ''}` }, ...linked(it.text), by, grip)
     }
-    if (it.kind === 'title') return h('div', { class: cls, 'data-id': it.id, style: `left:${it.x}px;top:${it.y}px;${it.color ? `color:${it.color};` : ''}${it.size ? `font-size:${num(it.size)}px` : ''}` }, it.text || 'Title')
-    if (it.kind === 'rect' || it.kind === 'ellipse') return h('div', { class: `${cls}${it.fill === 'solid' ? ' filled' : ''}`, 'data-id': it.id, style: `${box};--c:${it.color || SHAPE_COLORS[0]}` }, h('span', { class: 'txt', style: num(it.size) ? `font-size:${num(it.size)}px` : null }, ...linked(it.text)), grip)
+    if (it.kind === 'title') return h('div', { class: cls, 'data-id': it.id, style: `left:${it.x}px;top:${it.y}px;${it.color ? `color:${it.color};` : ''}${it.size ? `font-size:${num(it.size)}px;` : ''}${ALIGNS.includes(it.align) ? `text-align:${it.align}` : ''}` }, it.text || 'Title')
+    if (it.kind === 'rect' || it.kind === 'ellipse') return h('div', { class: `${cls}${it.fill === 'solid' ? ' filled' : ''}`, 'data-id': it.id, style: `${box};--c:${it.color || SHAPE_COLORS[0]}` }, h('span', { class: 'txt', style: [num(it.size) ? `font-size:${num(it.size)}px` : '', ALIGNS.includes(it.align) ? `text-align:${it.align}` : ''].filter(Boolean).join(';') || null }, ...linked(it.text)), grip)
     // A vote, as FigJam's: a dot; while its session goes on, only the one who cast it sees it.
     if (it.kind === 'stamp' && it.vote) {
       if (board.voting?.id === it.vote && it.by !== (me || '')) return null
@@ -1591,7 +1598,7 @@
     if (FORMS[it.kind]) {
       const form = s('svg', { class: 'form', viewBox: '0 0 100 100', preserveAspectRatio: 'none', 'aria-hidden': 'true' })
       form.append(s('polygon', { points: FORMS[it.kind].map((q) => q.join(',')).join(' ') }))
-      return h('div', { class: `${cls}${it.fill === 'solid' ? ' filled' : ''}`, 'data-id': it.id, style: `${box};--c:${it.color || SHAPE_COLORS[0]}` }, form, h('span', { class: 'txt', style: num(it.size) ? `font-size:${num(it.size)}px` : null }, ...linked(it.text)), grip)
+      return h('div', { class: `${cls}${it.fill === 'solid' ? ' filled' : ''}`, 'data-id': it.id, style: `${box};--c:${it.color || SHAPE_COLORS[0]}` }, form, h('span', { class: 'txt', style: [num(it.size) ? `font-size:${num(it.size)}px` : '', ALIGNS.includes(it.align) ? `text-align:${it.align}` : ''].filter(Boolean).join(';') || null }, ...linked(it.text)), grip)
     }
     if (it.kind === 'section') return h('div', { class: cls, 'data-id': it.id, style: `${box};--c:${it.color || SECTION_COLORS[0]}` }, h('span', { class: 'txt' }, it.text ?? ''), grip)
     if (it.kind === 'guide') {
@@ -1750,7 +1757,7 @@
     return [...list, ...more.map((id) => board.items.find((i) => i.id === id)).filter((i) => i && i.kind !== 'guide')]
   }
   // Everything an object is, but where it is bound and which group it is in, which a copy is given anew; a guide's frame stays its own.
-  const COPIED = ['kind', 'x', 'y', 'w', 'h', 'text', 'color', 'points', 'from', 'to', 'group', 'size', 'z', 'cols', 'gutter', 'margin', 'frame', 'src', 'route', 'dx', 'dy', 'weight', 'pen', 'ends', 'dash', 'fill', 'author']
+  const COPIED = ['kind', 'x', 'y', 'w', 'h', 'text', 'color', 'points', 'from', 'to', 'group', 'size', 'z', 'cols', 'gutter', 'margin', 'frame', 'src', 'route', 'dx', 'dy', 'weight', 'pen', 'ends', 'dash', 'fill', 'author', 'align']
   /** New objects like these, moved by dx, dy: a group copied is a new group, and a line holding an
    * object copied with it holds the copy; one holding something left behind lets go where it is. */
   async function placeCopies(list, dx, dy) {
@@ -2305,7 +2312,8 @@
           if (!sized.length) return []
           const stepOf = (i) => chosenSizes(i.kind).findIndex(([, px]) => px === (num(i.size) || chosenSizes(i.kind)[1][1]))
           const at = sized.every((i) => stepOf(i) === stepOf(sized[0])) ? stepOf(sized[0]) : -1
-          return [...['S', 'M', 'L', 'XL'].map((label, step) => h('button', { type: 'button', class: `tool${at === step ? ' on' : ''}`, title: 'Text size', 'aria-label': `Text size ${label}`, 'aria-pressed': String(at === step), onclick: () => sizeChosen(step) }, label)), h('span', { class: 'sep' })]
+          const aligned = sized.every((i) => (i.align || ownAlign(i.kind)) === (sized[0].align || ownAlign(sized[0].kind))) ? sized[0].align || ownAlign(sized[0].kind) : ''
+          return [...['S', 'M', 'L', 'XL'].map((label, step) => h('button', { type: 'button', class: `tool${at === step ? ' on' : ''}`, title: 'Text size', 'aria-label': `Text size ${label}`, 'aria-pressed': String(at === step), onclick: () => sizeChosen(step) }, label)), h('span', { class: 'sep' }), ...alignButtons(aligned, alignChosen), h('span', { class: 'sep' })]
         })(),
         selectedUnits().length > 1 ? h('button', { type: 'button', class: 'tool', title: 'Align and space evenly', 'aria-haspopup': 'menu', onclick: (e) => alignMenu(e.currentTarget) }, 'Align', h('span', { class: 'caret' }, '▾')) : null,
         its.length > 1 && !grouped ? h('button', { type: 'button', class: 'tool', title: 'Group them: they move, color and delete as one (Ctrl+G)', onclick: () => groupChosen(true) }, 'Group') : null,
@@ -2339,6 +2347,7 @@
       ...colors.map((c) => h('button', { type: 'button', class: `swatch${(it.color || colors[0]) === c ? ' on' : ''}`, style: `background:${c}`, title: COLOR_NAMES[c] ?? c, 'aria-label': COLOR_NAMES[c] ?? c, 'aria-pressed': String((it.color || colors[0]) === c), onclick: () => updateItem(it.id, { color: c }) })),
       // A title's size: four steps, the middle one where a title starts.
       ...(it.kind === 'title' ? [h('span', { class: 'sep' }), ...TEXT_SIZES.title.map(([label, px]) => h('button', { type: 'button', class: `tool${(it.size || 96) === px ? ' on' : ''}`, title: `${px} px`, 'aria-pressed': String((it.size || 96) === px), onclick: () => updateItem(it.id, { size: px }) }, label))] : []),
+      ...(textSizes(it.kind) || it.kind === 'title' ? [h('span', { class: 'sep' }), ...alignButtons(it.align || ownAlign(it.kind), (a) => updateItem(it.id, { align: a === ownAlign(it.kind) ? '' : a }))] : []),
       ...(textSizes(it.kind) ? [h('span', { class: 'sep' }), ...textSizes(it.kind).map(([label, px]) => {
         const on = (num(it.size) || textSizes(it.kind)[1][1]) === px
         return h('button', { type: 'button', class: `tool${on ? ' on' : ''}`, title: `Text size ${px} px`, 'aria-label': `Text size ${label}`, 'aria-pressed': String(on), onclick: () => setTextSize(it.id, px) }, label)
@@ -2999,6 +3008,19 @@
     return { size: px, ...(over > 1 ? { h: Math.ceil(num(it.h) + over + 8) } : {}) }
   }
   const setTextSize = (id, px) => updateItem(id, sizeChange(id, px))
+  /** Every note, shape and title chosen set to one text alignment, in one undo step. */
+  async function alignChosen(a) {
+    const its = [...(chosen?.items ?? [])].map((id) => board.items.find((i) => i.id === id)).filter((i) => i && chosenSizes(i.kind) && !isLocked(i.id))
+    const events = its.map((i) => ({ op: 'item', id: i.id, align: a === ownAlign(i.kind) ? '' : a }))
+    for (const e of events) board.items.find((i) => i.id === e.id).align = e.align
+    renderItems()
+    try {
+      await sendAll(events)
+    } catch (err) {
+      hint(err.message, 3000)
+      takeBoardAgain()
+    }
+  }
   /** Every note and shape chosen to the same step of its own sizes, in one undo step. */
   async function sizeChosen(step) {
     const its = [...(chosen?.items ?? [])].map((id) => board.items.find((i) => i.id === id)).filter((i) => i && chosenSizes(i.kind) && !isLocked(i.id))
@@ -3545,7 +3567,7 @@
   const future = []
   let openStep = null
   let replaying = false
-  const ITEM_KEYS = ['kind', 'page', 'x', 'y', 'w', 'h', 'z', 'text', 'color', 'frame', 'from', 'to', 'group', 'cols', 'gutter', 'margin', 'points', 'size', 'src', 'route', 'dx', 'dy', 'weight', 'pen', 'ends', 'dash', 'fill', 'author', 'vote']
+  const ITEM_KEYS = ['kind', 'page', 'x', 'y', 'w', 'h', 'z', 'text', 'color', 'frame', 'from', 'to', 'group', 'cols', 'gutter', 'margin', 'points', 'size', 'src', 'route', 'dx', 'dy', 'weight', 'pen', 'ends', 'dash', 'fill', 'author', 'align', 'vote']
   /** A board object's words with each web address in them a link, as FigJam's: Ctrl or Cmd + click opens it (a plain
       click picks the object, as anywhere on it), and where nothing can be edited a plain click opens it. */
   function linked(text) {

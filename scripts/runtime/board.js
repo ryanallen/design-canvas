@@ -3694,7 +3694,7 @@
         }
       }
       for (const it of items()) {
-        const n = (String(it.text ?? '').match(re) ?? []).length
+        const n = (wordsOf(it).match(re) ?? []).length
         for (let i = 0; i < n; i++) found.push({ item: it.id })
       }
       // Figma's search on every page: the other pages' screens by their files' text (they are not drawn here), and
@@ -3711,7 +3711,7 @@
         }
         for (const it of board.items) {
           if ((it.page ?? firstPage()) === pageId || it.kind === 'guide') continue
-          const n = (String(it.text ?? '').match(re) ?? []).length
+          const n = (wordsOf(it).match(re) ?? []).length
           for (let i = 0; i < n; i++) found.push({ item: it.id, page: it.page ?? firstPage() })
         }
       }
@@ -3765,7 +3765,15 @@
       for (const id of [...new Set(found.filter((m) => m.item).map((m) => m.item))]) {
         const it = board.items.find((i) => i.id === id)
         if (!it || isLocked(id)) continue
-        const text = String(it.text ?? '').replace(re, (m) => (n++, findOpts.matchCase || typeof canvasHtml === 'undefined' ? put : canvasHtml.inCaseOf(m, put)))
+        const swap = (t) => String(t ?? '').replace(re, (m) => (n++, findOpts.matchCase || typeof canvasHtml === 'undefined' ? put : canvasHtml.inCaseOf(m, put)))
+        // A table's words are its cells: each cell changed in place.
+        if (it.kind === 'table') {
+          const cells = tableCells(it).map((row) => row.map(swap))
+          it.cells = cells
+          await sendBoard({ op: 'item', id, cells })
+          continue
+        }
+        const text = swap(it.text)
         it.text = text
         await sendBoard({ op: 'item', id, text })
       }
@@ -3819,6 +3827,8 @@
   const ITEM_KEYS = ['kind', 'page', 'x', 'y', 'w', 'h', 'z', 'text', 'color', 'frame', 'from', 'to', 'group', 'cols', 'gutter', 'margin', 'points', 'size', 'src', 'route', 'dx', 'dy', 'weight', 'pen', 'ends', 'dash', 'fill', 'author', 'align', 'rot', 'cells', 'vote']
   /** A board object's words with each web address in them a link, as FigJam's: Ctrl or Cmd + click opens it (a plain
       click picks the object, as anywhere on it), and where nothing can be edited a plain click opens it. */
+  /** The words an object holds, for Find: a table's cells, a line apart, or its text. */
+  const wordsOf = (it) => (it.kind === 'table' ? tableCells(it).flat().join('\n') : String(it.text ?? ''))
   /** A table's cells, always at least one row of one, every row as long as the first. */
   function tableCells(it) {
     const rows = Array.isArray(it.cells) && it.cells.length && Array.isArray(it.cells[0]) && it.cells[0].length ? it.cells : [['']]

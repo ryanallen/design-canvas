@@ -2313,12 +2313,9 @@
           [...chosen.items, ...chosen.frames].some(isLocked) ? h('button', { type: 'button', class: 'tool', title: 'Unlock everything selected', onclick: () => setLock([...chosen.items, ...chosen.frames].filter(isLocked), false) }, icon('unlock'), 'Unlock') : null,
         ] : []),
       ].filter(Boolean))
-      const top = toScreen(chosen.box.x, chosen.box.y)
       // Shown first, so its own width keeps it on the screen (hidden, it measures nothing).
       itemBar.classList.add('open')
-      itemBar.style.left = `${Math.max(8, Math.min(innerWidth - itemBar.offsetWidth - 8, top.x))}px`
-      itemBar.style.top = `${Math.max(56, top.y - itemBar.offsetHeight - 8)}px`
-      return
+      return barOver(toScreen(chosen.box.x, chosen.box.y), toScreen(chosen.box.x, chosen.box.y + chosen.box.h).y)
     }
     const it = picked && board.items.find((i) => i.id === picked)
     if (!it || it.kind === 'guide' && !findFrame(it.frame)) {
@@ -2378,8 +2375,16 @@
     const f = it.kind === 'guide' ? findFrame(it.frame) : null
     const top = toScreen(f ? f.x : it.x, f ? f.y : it.y)
     itemBar.classList.add('open')
+    const el = !f && itemLayer.querySelector(`[data-id="${it.id}"]`)
+    barOver(top, f ? toScreen(f.x, f.y + f.H).y : el ? el.getBoundingClientRect().bottom : top.y)
+  }
+  /** The bar over what is picked, or under it (past its connector dots) where the top of the screen leaves no room
+   *  above, so it never covers the top edge and corners that resize it. */
+  function barOver(top, bottom) {
     itemBar.style.left = `${Math.max(8, Math.min(innerWidth - itemBar.offsetWidth - 8, top.x))}px`
-    itemBar.style.top = `${Math.max(56, top.y - itemBar.offsetHeight - 8)}px`
+    const above = top.y - itemBar.offsetHeight - 8
+    const below = bottom + 38
+    itemBar.style.top = `${above >= 56 || below + itemBar.offsetHeight > innerHeight - 8 ? Math.max(56, above) : below}px`
   }
   /** `gone` says what was lost, and holds the words, when the object turns out to have been deleted by someone else. */
   async function updateItem(id, change, gone = null) {
@@ -2736,6 +2741,41 @@
   }
   /** Shift held while dragging keeps the move to one axis, the one it has gone further along, as in Figma. */
   const straight = (ev, dx, dy) => (ev?.shiftKey ? (Math.abs(dx) >= Math.abs(dy) ? { dx, dy: 0 } : { dx: 0, dy }) : { dx, dy })
+  /** Which sides a press at p resizes (-1 left or top, 1 right or bottom, 0 neither), or null when it moves the object. */
+  function resizeDir(it, p, target, wasPicked) {
+    // The corner is 24 px on the screen, but never more than a third of the object, so a small one zoomed out (where
+    // 24 px is all of it) is still moved by a drag: on its grip, or near the corner of one already picked.
+    const corner = Math.min(24 / view.z, it.w / 3, it.h / 3)
+    // As in Figma, a picked object resizes from any corner, and a note or shape from any edge too (a section's border
+    // moves it, and a picture keeps its proportions from a corner).
+    if (!['note', 'rect', 'ellipse', 'diamond', 'triangle', 'section', 'image'].includes(it.kind) || isLocked(it.id)) return null
+    const edges = ['note', 'rect', 'ellipse', 'diamond', 'triangle'].includes(it.kind)
+    const side = (v, lo, len, zone) => (v < lo + zone ? -1 : v > lo + len - zone ? 1 : 0)
+    // The bottom-right corner as ever; the other corners and the edges only where the object is big enough on the
+    // screen to be moved from its middle too (zoomed far out, its grips would cover it), and a section's other corners
+    // only by their grips (its label and border move it).
+    const roomy = !cramped(it)
+    const gripDir = target?.closest?.('.grip')?.dataset.dir ?? (target?.closest?.('.grip') ? 'se' : '')
+    if (gripDir === 'se' || (gripDir && roomy)) return { x: gripDir.includes('w') ? -1 : 1, y: gripDir.includes('n') ? -1 : 1 }
+    if (!wasPicked) return null
+    const cx = side(p.x, it.x, it.w, corner)
+    const cy = side(p.y, it.y, it.h, corner)
+    const edge = 8 / view.z
+    const ex = side(p.x, it.x, it.w, edge)
+    const ey = side(p.y, it.y, it.h, edge)
+    return cx === 1 && cy === 1 ? { x: 1, y: 1 }
+      : cx && cy && roomy && it.kind !== 'section' ? { x: cx, y: cy }
+      : edges && roomy && (ex || ey) ? { x: ex, y: ey } : null
+  }
+  // Over a picked object's resizing corner or edge, the pointer says which way it resizes, as Figma's does.
+  const RESIZE_CURSOR = { '-1,-1': 'nwse-resize', '1,1': 'nwse-resize', '1,-1': 'nesw-resize', '-1,1': 'nesw-resize', '-1,0': 'ew-resize', '1,0': 'ew-resize', '0,-1': 'ns-resize', '0,1': 'ns-resize' }
+  viewport.addEventListener('pointermove', (e) => {
+    if (drag || !serve || chosen || !picked) { if (viewport.style.cursor && !drag) viewport.style.cursor = ''; return }
+    const it = board.items.find((i) => i.id === picked)
+    const over = e.target.closest?.('.item')?.dataset.id === picked
+    const dir = it && over ? resizeDir(it, toWorld(e.clientX, e.clientY), e.target, true) : null
+    viewport.style.cursor = dir ? RESIZE_CURSOR[`${dir.x},${dir.y}`] : ''
+  })
   function startItemDrag(e, id) {
     const it = board.items.find((i) => i.id === id)
     if (!it) return
@@ -2753,34 +2793,9 @@
     if (!group) pickItem(id)
     if (it.kind === 'guide') return
     if (!group && isLocked(id)) return
-    // Near the bottom-right corner it resizes; anywhere else it moves.
     const p = toWorld(e.clientX, e.clientY)
-    // The corner is 24 px on the screen, but never more than a third of the object, so a small one zoomed out (where
-    // 24 px is all of it) is still moved by a drag: on its grip, or near the corner of one already picked.
-    const corner = Math.min(24 / view.z, it.w / 3, it.h / 3)
-    // As in Figma, a picked object resizes from any corner, and a note or shape from any edge too (a section's border
-    // moves it, and a picture keeps its proportions from a corner). dir says which sides move: -1 left or top, 1 right or
-    // bottom, 0 neither.
-    const sizable = !group && ['note', 'rect', 'ellipse', 'diamond', 'triangle', 'section', 'image'].includes(it.kind)
-    const edges = ['note', 'rect', 'ellipse', 'diamond', 'triangle'].includes(it.kind)
-    const side = (v, lo, len, zone) => (v < lo + zone ? -1 : v > lo + len - zone ? 1 : 0)
-    // The bottom-right corner as ever; the other corners and the edges only where the object is big enough on the
-    // screen to be moved from its middle too (zoomed far out, its grips would cover it), and a section's other corners
-    // only by their grips (its label and border move it).
-    const roomy = !cramped(it)
-    const gripDir = e.target.closest?.('.grip')?.dataset.dir ?? (e.target.closest?.('.grip') ? 'se' : '')
-    let dir = gripDir === 'se' || (gripDir && roomy) ? { x: gripDir.includes('w') ? -1 : 1, y: gripDir.includes('n') ? -1 : 1 } : null
-    if (!dir && sizable && wasPicked) {
-      const cx = side(p.x, it.x, it.w, corner)
-      const cy = side(p.y, it.y, it.h, corner)
-      const edge = 8 / view.z
-      const ex = side(p.x, it.x, it.w, edge)
-      const ey = side(p.y, it.y, it.h, edge)
-      dir = cx === 1 && cy === 1 ? { x: 1, y: 1 }
-        : cx && cy && roomy && it.kind !== 'section' ? { x: cx, y: cy }
-        : edges && roomy && (ex || ey) ? { x: ex, y: ey } : null
-    }
-    const resize = sizable && !!dir
+    const dir = group ? null : resizeDir(it, p, e.target, wasPicked)
+    const resize = !!dir
     const w0 = it.w
     const h0 = it.h
     const x0 = it.x

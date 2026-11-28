@@ -558,6 +558,8 @@ body.has-banner #panel { top: 88px; }
   max-width: calc(100vw - 16px); flex-wrap: wrap; justify-content: center;
 }
 #itembar.open { display: flex; }
+/* A set of choices (the colors, the sizes, the alignments) stays on one row when the bar wraps. */
+#itembar .grp { display: inline-flex; align-items: center; gap: 4px; flex-wrap: nowrap; }
 #itembar .swatch { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--panel-3); padding: 0; }
 #itembar .swatch.on { border-color: var(--ink); }
 #itembar label { display: flex; align-items: center; gap: 4px; color: var(--ink-3); font-size: 11px; }

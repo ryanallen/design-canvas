@@ -2304,7 +2304,7 @@
       const anyGroup = its.some((i) => i.group) || frameGroups.some(Boolean)
       itemBar.replaceChildren(...[
         h('span', { class: 'count-note' }, grouped ? `Group of ${n}` : `${n} selected`),
-        ...colors.map((c) => h('button', { type: 'button', class: `swatch${same === c ? ' on' : ''}`, style: `background:${c}`, title: COLOR_NAMES[c] ?? c, 'aria-label': COLOR_NAMES[c] ?? c, 'aria-pressed': String(same === c), onclick: () => colorChosen(c) })),
+        colors.length ? h('span', { class: 'grp' }, ...colors.map((c) => h('button', { type: 'button', class: `swatch${same === c ? ' on' : ''}`, style: `background:${c}`, title: COLOR_NAMES[c] ?? c, 'aria-label': COLOR_NAMES[c] ?? c, 'aria-pressed': String(same === c), onclick: () => colorChosen(c) }))) : null,
         colors.length ? h('span', { class: 'sep' }) : null,
         ...(() => {
           // Notes, shapes and titles chosen take one step of their own text sizes, as FigJam sizes a selection's text.
@@ -2313,7 +2313,7 @@
           const stepOf = (i) => chosenSizes(i.kind).findIndex(([, px]) => px === (num(i.size) || chosenSizes(i.kind)[1][1]))
           const at = sized.every((i) => stepOf(i) === stepOf(sized[0])) ? stepOf(sized[0]) : -1
           const aligned = sized.every((i) => (i.align || ownAlign(i.kind)) === (sized[0].align || ownAlign(sized[0].kind))) ? sized[0].align || ownAlign(sized[0].kind) : ''
-          return [...['S', 'M', 'L', 'XL'].map((label, step) => h('button', { type: 'button', class: `tool${at === step ? ' on' : ''}`, title: 'Text size', 'aria-label': `Text size ${label}`, 'aria-pressed': String(at === step), onclick: () => sizeChosen(step) }, label)), h('span', { class: 'sep' }), ...alignButtons(aligned, alignChosen), h('span', { class: 'sep' })]
+          return [h('span', { class: 'grp' }, ...['S', 'M', 'L', 'XL'].map((label, step) => h('button', { type: 'button', class: `tool${at === step ? ' on' : ''}`, title: 'Text size', 'aria-label': `Text size ${label}`, 'aria-pressed': String(at === step), onclick: () => sizeChosen(step) }, label))), h('span', { class: 'sep' }), h('span', { class: 'grp' }, ...alignButtons(aligned, alignTextChosen)), h('span', { class: 'sep' })]
         })(),
         selectedUnits().length > 1 ? h('button', { type: 'button', class: 'tool', title: 'Align and space evenly', 'aria-haspopup': 'menu', onclick: (e) => alignMenu(e.currentTarget) }, 'Align', h('span', { class: 'caret' }, '▾')) : null,
         its.length > 1 && !grouped ? h('button', { type: 'button', class: 'tool', title: 'Group them: they move, color and delete as one (Ctrl+G)', onclick: () => groupChosen(true) }, 'Group') : null,
@@ -2344,14 +2344,14 @@
     } else {
     const colors = it.kind === 'note' ? NOTE_COLORS : it.kind === 'section' ? SECTION_COLORS : ['guide', 'image', 'stamp'].includes(it.kind) ? [] : SHAPE_COLORS
     itemBar.replaceChildren(...[
-      ...colors.map((c) => h('button', { type: 'button', class: `swatch${(it.color || colors[0]) === c ? ' on' : ''}`, style: `background:${c}`, title: COLOR_NAMES[c] ?? c, 'aria-label': COLOR_NAMES[c] ?? c, 'aria-pressed': String((it.color || colors[0]) === c), onclick: () => updateItem(it.id, { color: c }) })),
+      colors.length ? h('span', { class: 'grp' }, ...colors.map((c) => h('button', { type: 'button', class: `swatch${(it.color || colors[0]) === c ? ' on' : ''}`, style: `background:${c}`, title: COLOR_NAMES[c] ?? c, 'aria-label': COLOR_NAMES[c] ?? c, 'aria-pressed': String((it.color || colors[0]) === c), onclick: () => updateItem(it.id, { color: c }) }))) : null,
       // A title's size: four steps, the middle one where a title starts.
-      ...(it.kind === 'title' ? [h('span', { class: 'sep' }), ...TEXT_SIZES.title.map(([label, px]) => h('button', { type: 'button', class: `tool${(it.size || 96) === px ? ' on' : ''}`, title: `${px} px`, 'aria-pressed': String((it.size || 96) === px), onclick: () => updateItem(it.id, { size: px }) }, label))] : []),
-      ...(textSizes(it.kind) || it.kind === 'title' ? [h('span', { class: 'sep' }), ...alignButtons(it.align || ownAlign(it.kind), (a) => updateItem(it.id, { align: a === ownAlign(it.kind) ? '' : a }))] : []),
-      ...(textSizes(it.kind) ? [h('span', { class: 'sep' }), ...textSizes(it.kind).map(([label, px]) => {
+      ...(it.kind === 'title' ? [h('span', { class: 'sep' }), h('span', { class: 'grp' }, ...TEXT_SIZES.title.map(([label, px]) => h('button', { type: 'button', class: `tool${(it.size || 96) === px ? ' on' : ''}`, title: `${px} px`, 'aria-pressed': String((it.size || 96) === px), onclick: () => updateItem(it.id, { size: px }) }, label)))] : []),
+      ...(textSizes(it.kind) || it.kind === 'title' ? [h('span', { class: 'sep' }), h('span', { class: 'grp' }, ...alignButtons(it.align || ownAlign(it.kind), (a) => updateItem(it.id, { align: a === ownAlign(it.kind) ? '' : a })))] : []),
+      ...(textSizes(it.kind) ? [h('span', { class: 'sep' }), h('span', { class: 'grp' }, ...textSizes(it.kind).map(([label, px]) => {
         const on = (num(it.size) || textSizes(it.kind)[1][1]) === px
         return h('button', { type: 'button', class: `tool${on ? ' on' : ''}`, title: `Text size ${px} px`, 'aria-label': `Text size ${label}`, 'aria-pressed': String(on), onclick: () => setTextSize(it.id, px) }, label)
-      })] : []),
+      }))] : []),
       // A shape's kind, changed in place as FigJam's shape menu does: its box, words and the lines bound to it kept.
       ...(['rect', 'ellipse', 'diamond', 'triangle'].includes(it.kind) ? [h('span', { class: 'sep' }), ...['rect', 'ellipse', 'diamond', 'triangle'].map((k) => h('button', { type: 'button', class: `tool${it.kind === k ? ' on' : ''}`, title: SHAPE_NAMES[k].replace(/ \(.\)$/, ''), 'aria-label': SHAPE_NAMES[k].replace(/ \(.\)$/, ''), 'aria-pressed': String(it.kind === k), onclick: () => updateItem(it.id, { kind: k }) }, icon(k)))] : []),
       // A shape's inside, as FigJam's fill: clear, or filled with a tint of its color.
@@ -3009,7 +3009,7 @@
   }
   const setTextSize = (id, px) => updateItem(id, sizeChange(id, px))
   /** Every note, shape and title chosen set to one text alignment, in one undo step. */
-  async function alignChosen(a) {
+  async function alignTextChosen(a) {
     const its = [...(chosen?.items ?? [])].map((id) => board.items.find((i) => i.id === id)).filter((i) => i && chosenSizes(i.kind) && !isLocked(i.id))
     const events = its.map((i) => ({ op: 'item', id: i.id, align: a === ownAlign(i.kind) ? '' : a }))
     for (const e of events) board.items.find((i) => i.id === e.id).align = e.align

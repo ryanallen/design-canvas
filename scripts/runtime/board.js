@@ -2396,9 +2396,12 @@
    *  above, so it never covers the top edge and corners that resize it. */
   function barOver(top, bottom) {
     itemBar.style.left = `${Math.max(8, Math.min(innerWidth - itemBar.offsetWidth - 8, top.x))}px`
+    // Never over the top bar, nor over the find bar while it is open.
+    const fb = document.getElementById('findbar')
+    const ceiling = fb?.classList.contains('open') ? Math.max(56, fb.getBoundingClientRect().bottom + 8) : 56
     const above = top.y - itemBar.offsetHeight - 8
     const below = bottom + 38
-    itemBar.style.top = `${above >= 56 || below + itemBar.offsetHeight > innerHeight - 8 ? Math.max(56, above) : below}px`
+    itemBar.style.top = `${above >= ceiling || below + itemBar.offsetHeight > innerHeight - 8 ? Math.max(ceiling, above) : below}px`
   }
   /** `gone` says what was lost, and holds the words, when the object turns out to have been deleted by someone else. */
   async function updateItem(id, change, gone = null) {

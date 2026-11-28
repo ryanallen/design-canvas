@@ -1385,6 +1385,11 @@
   }
 
   // ── board objects ──
+  // A note's, shape's or title's text size, as FigJam's toolbar sets it: four steps, the second where each starts.
+  const TEXT_SIZES = { note: [['S', 16], ['M', 22], ['L', 32], ['XL', 48]], shape: [['S', 20], ['M', 28], ['L', 40], ['XL', 60]], title: [['S', 48], ['M', 96], ['L', 160], ['XL', 240]] }
+  // Several chosen step together, a title by its own four sizes.
+  const chosenSizes = (kind) => (kind === 'title' ? TEXT_SIZES.title : textSizes(kind))
+  const textSizes = (kind) => (kind === 'note' ? TEXT_SIZES.note : ['rect', 'ellipse', 'diamond', 'triangle'].includes(kind) ? TEXT_SIZES.shape : null)
   const NOTE_COLORS = ['#fde68a', '#bfdbfe', '#ddd6fe', '#fbcfe8', '#bbf7d0', '#fed7aa']
   const SHAPE_COLORS = ['#8a8a96', '#3b82f6', '#a855f7', '#ec4899', '#22c55e', '#f59e0b', '#ef4444', '#ffffff']
   const SECTION_COLORS = ['#8a8a96', '#3b82f6', '#a855f7', '#ec4899', '#22c55e', '#f59e0b']
@@ -2289,10 +2294,10 @@
         ...colors.map((c) => h('button', { type: 'button', class: `swatch${same === c ? ' on' : ''}`, style: `background:${c}`, title: COLOR_NAMES[c] ?? c, 'aria-label': COLOR_NAMES[c] ?? c, 'aria-pressed': String(same === c), onclick: () => colorChosen(c) })),
         colors.length ? h('span', { class: 'sep' }) : null,
         ...(() => {
-          // Notes and shapes chosen take one step of their own text sizes, as FigJam sizes a selection's text.
-          const sized = its.filter((i) => textSizes(i.kind))
+          // Notes, shapes and titles chosen take one step of their own text sizes, as FigJam sizes a selection's text.
+          const sized = its.filter((i) => chosenSizes(i.kind))
           if (!sized.length) return []
-          const stepOf = (i) => textSizes(i.kind).findIndex(([, px]) => px === (num(i.size) || textSizes(i.kind)[1][1]))
+          const stepOf = (i) => chosenSizes(i.kind).findIndex(([, px]) => px === (num(i.size) || chosenSizes(i.kind)[1][1]))
           const at = sized.every((i) => stepOf(i) === stepOf(sized[0])) ? stepOf(sized[0]) : -1
           return [...['S', 'M', 'L', 'XL'].map((label, step) => h('button', { type: 'button', class: `tool${at === step ? ' on' : ''}`, title: 'Text size', 'aria-label': `Text size ${label}`, 'aria-pressed': String(at === step), onclick: () => sizeChosen(step) }, label)), h('span', { class: 'sep' })]
         })(),
@@ -2330,7 +2335,7 @@
     itemBar.replaceChildren(...[
       ...colors.map((c) => h('button', { type: 'button', class: `swatch${(it.color || colors[0]) === c ? ' on' : ''}`, style: `background:${c}`, title: COLOR_NAMES[c] ?? c, 'aria-label': COLOR_NAMES[c] ?? c, 'aria-pressed': String((it.color || colors[0]) === c), onclick: () => updateItem(it.id, { color: c }) })),
       // A title's size: four steps, the middle one where a title starts.
-      ...(it.kind === 'title' ? [h('span', { class: 'sep' }), ...[['S', 48], ['M', 96], ['L', 160], ['XL', 240]].map(([label, px]) => h('button', { type: 'button', class: `tool${(it.size || 96) === px ? ' on' : ''}`, title: `${px} px`, 'aria-pressed': String((it.size || 96) === px), onclick: () => updateItem(it.id, { size: px }) }, label))] : []),
+      ...(it.kind === 'title' ? [h('span', { class: 'sep' }), ...TEXT_SIZES.title.map(([label, px]) => h('button', { type: 'button', class: `tool${(it.size || 96) === px ? ' on' : ''}`, title: `${px} px`, 'aria-pressed': String((it.size || 96) === px), onclick: () => updateItem(it.id, { size: px }) }, label))] : []),
       ...(textSizes(it.kind) ? [h('span', { class: 'sep' }), ...textSizes(it.kind).map(([label, px]) => {
         const on = (num(it.size) || textSizes(it.kind)[1][1]) === px
         return h('button', { type: 'button', class: `tool${on ? ' on' : ''}`, title: `Text size ${px} px`, 'aria-label': `Text size ${label}`, 'aria-pressed': String(on), onclick: () => setTextSize(it.id, px) }, label)
@@ -2857,9 +2862,6 @@
     : kind === 'ellipse' ? Math.ceil(el.scrollHeight * 1.42) - box.clientHeight
     : kind === 'diamond' || kind === 'triangle' ? Math.ceil(el.scrollHeight * 2.1) - box.clientHeight
     : 0)
-  // A note's or shape's text size, as FigJam's toolbar sets it: four steps, the second where each starts.
-  const TEXT_SIZES = { note: [['S', 16], ['M', 22], ['L', 32], ['XL', 48]], shape: [['S', 20], ['M', 28], ['L', 40], ['XL', 60]] }
-  const textSizes = (kind) => (kind === 'note' ? TEXT_SIZES.note : ['rect', 'ellipse', 'diamond', 'triangle'].includes(kind) ? TEXT_SIZES.shape : null)
   /** The change a new text size makes: the size, and a taller box where the words would no longer fit. */
   function sizeChange(id, px) {
     const it = board.items.find((i) => i.id === id)
@@ -2875,8 +2877,8 @@
   const setTextSize = (id, px) => updateItem(id, sizeChange(id, px))
   /** Every note and shape chosen to the same step of its own sizes, in one undo step. */
   async function sizeChosen(step) {
-    const its = [...(chosen?.items ?? [])].map((id) => board.items.find((i) => i.id === id)).filter((i) => i && textSizes(i.kind) && !isLocked(i.id))
-    const events = its.map((i) => ({ op: 'item', id: i.id, ...sizeChange(i.id, textSizes(i.kind)[step][1]) }))
+    const its = [...(chosen?.items ?? [])].map((id) => board.items.find((i) => i.id === id)).filter((i) => i && chosenSizes(i.kind) && !isLocked(i.id))
+    const events = its.map((i) => ({ op: 'item', id: i.id, ...(i.kind === 'title' ? { size: TEXT_SIZES.title[step][1] } : sizeChange(i.id, textSizes(i.kind)[step][1])) }))
     for (const e of events) Object.assign(board.items.find((i) => i.id === e.id), { size: e.size, ...(e.h ? { h: e.h } : {}) })
     renderItems()
     try {

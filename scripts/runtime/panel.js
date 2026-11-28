@@ -369,8 +369,10 @@
       onPick0(m ? `rgba(${parseInt(m[1], 16)}, ${parseInt(m[2], 16)}, ${parseInt(m[3], 16)}, ${alpha})` : v)
     }
     const c = h('input', { type: 'color', value: clear ? '#ffffff' : hex, class: clear ? 'clear' : null, title: clear ? 'None: pick a color' : linked ? `${linked}: a color picked here takes this element off it` : null })
-    // A color written as a lever (var(--accent)) shows the lever, so a pick is a seen choice to leave it.
-    const t = input(linked ?? (clear ? '' : hex.toUpperCase()), (v) => onPick(v), { placeholder: clear ? 'None' : '' })
+    // A color written as a lever (var(--accent)) shows the lever, so a pick is a seen choice to leave it. A lone lever
+    // shows by its name (--accent), as Figma names a fill's variable, so it fits the field; a name typed is that lever.
+    const name = /^var\(\s*(--[\w-]+)\s*\)$/.exec(linked ?? '')?.[1]
+    const t = input(name ?? linked ?? (clear ? '' : hex.toUpperCase()), (v) => onPick(/^--[\w-]+$/.test(v.trim()) ? `var(${v.trim()})` : v), { placeholder: clear ? 'None' : '', title: linked ?? null })
     c.addEventListener('change', () => onPick(c.value))
     // ▦ opens the screen's own colors under the field; one picked is written, as a color typed is.
     const more = h('button', { type: 'button', class: 'mini', title: 'Colors on this screen', 'aria-label': 'Colors on this screen', 'aria-expanded': 'false' }, '▦')

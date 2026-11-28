@@ -1567,10 +1567,10 @@
     if (it.kind === 'image') return h('div', { class: cls, 'data-id': it.id, style: box }, /^(?:[\w-]+\/)*[\w-][\w.-]*\.(?:png|jpe?g|gif|webp|avif|svg)$/i.test(String(it.src ?? '')) ? h('img', { src: (data.pictures && /^data:image\//.test(data.pictures[it.src] ?? '') ? data.pictures[it.src] : null) ?? it.src, alt: '', draggable: 'false' }) : null, grip)
     if (it.kind === 'note') {
       const by = it.author === 'show' && it.by ? h('span', { class: 'by', contenteditable: 'false' }, it.by) : null
-      return h('div', { class: `${cls}${by ? ' with-by' : ''}`, 'data-id': it.id, style: `${box};background:${it.color || NOTE_COLORS[0]}` }, ...linked(it.text), by, grip)
+      return h('div', { class: `${cls}${by ? ' with-by' : ''}`, 'data-id': it.id, style: `${box};background:${it.color || NOTE_COLORS[0]}${num(it.size) ? `;font-size:${num(it.size)}px` : ''}` }, ...linked(it.text), by, grip)
     }
     if (it.kind === 'title') return h('div', { class: cls, 'data-id': it.id, style: `left:${it.x}px;top:${it.y}px;${it.color ? `color:${it.color};` : ''}${it.size ? `font-size:${num(it.size)}px` : ''}` }, it.text || 'Title')
-    if (it.kind === 'rect' || it.kind === 'ellipse') return h('div', { class: `${cls}${it.fill === 'solid' ? ' filled' : ''}`, 'data-id': it.id, style: `${box};--c:${it.color || SHAPE_COLORS[0]}` }, h('span', { class: 'txt' }, ...linked(it.text)), grip)
+    if (it.kind === 'rect' || it.kind === 'ellipse') return h('div', { class: `${cls}${it.fill === 'solid' ? ' filled' : ''}`, 'data-id': it.id, style: `${box};--c:${it.color || SHAPE_COLORS[0]}` }, h('span', { class: 'txt', style: num(it.size) ? `font-size:${num(it.size)}px` : null }, ...linked(it.text)), grip)
     // A vote, as FigJam's: a dot; while its session goes on, only the one who cast it sees it.
     if (it.kind === 'stamp' && it.vote) {
       if (board.voting?.id === it.vote && it.by !== (me || '')) return null
@@ -1580,7 +1580,7 @@
     if (FORMS[it.kind]) {
       const form = s('svg', { class: 'form', viewBox: '0 0 100 100', preserveAspectRatio: 'none', 'aria-hidden': 'true' })
       form.append(s('polygon', { points: FORMS[it.kind].map((q) => q.join(',')).join(' ') }))
-      return h('div', { class: `${cls}${it.fill === 'solid' ? ' filled' : ''}`, 'data-id': it.id, style: `${box};--c:${it.color || SHAPE_COLORS[0]}` }, form, h('span', { class: 'txt' }, ...linked(it.text)), grip)
+      return h('div', { class: `${cls}${it.fill === 'solid' ? ' filled' : ''}`, 'data-id': it.id, style: `${box};--c:${it.color || SHAPE_COLORS[0]}` }, form, h('span', { class: 'txt', style: num(it.size) ? `font-size:${num(it.size)}px` : null }, ...linked(it.text)), grip)
     }
     if (it.kind === 'section') return h('div', { class: cls, 'data-id': it.id, style: `${box};--c:${it.color || SECTION_COLORS[0]}` }, h('span', { class: 'txt' }, it.text ?? ''), grip)
     if (it.kind === 'guide') {
@@ -2323,6 +2323,10 @@
       ...colors.map((c) => h('button', { type: 'button', class: `swatch${(it.color || colors[0]) === c ? ' on' : ''}`, style: `background:${c}`, title: COLOR_NAMES[c] ?? c, 'aria-label': COLOR_NAMES[c] ?? c, 'aria-pressed': String((it.color || colors[0]) === c), onclick: () => updateItem(it.id, { color: c }) })),
       // A title's size: four steps, the middle one where a title starts.
       ...(it.kind === 'title' ? [h('span', { class: 'sep' }), ...[['S', 48], ['M', 96], ['L', 160], ['XL', 240]].map(([label, px]) => h('button', { type: 'button', class: `tool${(it.size || 96) === px ? ' on' : ''}`, title: `${px} px`, 'aria-pressed': String((it.size || 96) === px), onclick: () => updateItem(it.id, { size: px }) }, label))] : []),
+      ...(textSizes(it.kind) ? [h('span', { class: 'sep' }), ...textSizes(it.kind).map(([label, px]) => {
+        const on = (num(it.size) || textSizes(it.kind)[1][1]) === px
+        return h('button', { type: 'button', class: `tool${on ? ' on' : ''}`, title: `Text size ${px} px`, 'aria-label': `Text size ${label}`, 'aria-pressed': String(on), onclick: () => setTextSize(it.id, px) }, label)
+      })] : []),
       // A shape's kind, changed in place as FigJam's shape menu does: its box, words and the lines bound to it kept.
       ...(['rect', 'ellipse', 'diamond', 'triangle'].includes(it.kind) ? [h('span', { class: 'sep' }), ...['rect', 'ellipse', 'diamond', 'triangle'].map((k) => h('button', { type: 'button', class: `tool${it.kind === k ? ' on' : ''}`, title: SHAPE_NAMES[k].replace(/ \(.\)$/, ''), 'aria-label': SHAPE_NAMES[k].replace(/ \(.\)$/, ''), 'aria-pressed': String(it.kind === k), onclick: () => updateItem(it.id, { kind: k }) }, icon(k)))] : []),
       // A shape's inside, as FigJam's fill: clear, or filled with a tint of its color.
@@ -2837,6 +2841,27 @@
     }
     viewport.setPointerCapture(e.pointerId)
   }
+  /** How far a note's or shape's words reach past its foot; an ellipse holds them in the box inside its curve. */
+  const overflowOf = (kind, box, el) => (kind === 'note' ? box.scrollHeight - box.clientHeight
+    : kind === 'rect' ? el.scrollHeight - box.clientHeight
+    : kind === 'ellipse' ? Math.ceil(el.scrollHeight * 1.42) - box.clientHeight
+    : kind === 'diamond' || kind === 'triangle' ? Math.ceil(el.scrollHeight * 2.1) - box.clientHeight
+    : 0)
+  // A note's or shape's text size, as FigJam's toolbar sets it: four steps, the second where each starts.
+  const TEXT_SIZES = { note: [['S', 16], ['M', 22], ['L', 32], ['XL', 48]], shape: [['S', 20], ['M', 28], ['L', 40], ['XL', 60]] }
+  const textSizes = (kind) => (kind === 'note' ? TEXT_SIZES.note : ['rect', 'ellipse', 'diamond', 'triangle'].includes(kind) ? TEXT_SIZES.shape : null)
+  /** A new text size, the object grown in the same step where its words would no longer fit. */
+  function setTextSize(id, px) {
+    const it = board.items.find((i) => i.id === id)
+    const box = it && itemLayer.querySelector(`[data-id="${id}"]`)
+    if (!box) return updateItem(id, { size: px })
+    const el = box.querySelector('.txt') ?? box
+    const was = el.style.fontSize
+    el.style.fontSize = `${px}px`
+    const over = overflowOf(it.kind, box, el)
+    el.style.fontSize = was
+    updateItem(id, { size: px, ...(over > 1 ? { h: Math.ceil(num(it.h) + over + 8) } : {}) })
+  }
   function editItemText(id) {
     const it = board.items.find((i) => i.id === id)
     if (!it || !['note', 'title', 'rect', 'ellipse', 'diamond', 'triangle', 'section', 'line', 'arrow'].includes(it.kind)) return
@@ -2863,11 +2888,7 @@
       const text = el.innerText.replace(/\n$/, '')
       // A note or shape given more words than it holds grows down to hold them all, so none is hidden under its edge
       // or spills over what is beside it; an ellipse holds its words in the box inside its curve.
-      const over = it.kind === 'note' ? box.scrollHeight - box.clientHeight
-        : it.kind === 'rect' ? el.scrollHeight - box.clientHeight
-        : it.kind === 'ellipse' ? Math.ceil(el.scrollHeight * 1.42) - box.clientHeight
-        : it.kind === 'diamond' || it.kind === 'triangle' ? Math.ceil(el.scrollHeight * 2.1) - box.clientHeight
-        : 0
+      const over = overflowOf(it.kind, box, el)
       const grow = over > 1 ? { h: Math.ceil(it.h + over + 8) } : {}
       const lost = { said: `That ${BOARD_WORD[it.kind] ?? 'object'} was deleted, so what you typed wasn't kept.`, words: text }
       if (text !== (it.text ?? '') || grow.h) updateItem(id, { text, ...grow }, lost)

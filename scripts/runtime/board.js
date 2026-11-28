@@ -1395,6 +1395,9 @@
 
   // ── board objects ──
   // A note's, shape's or title's text size, as FigJam's toolbar sets it: four steps, the second where each starts.
+  // FigJam turns these about their middle; a section, line, drawing or stamp stays upright.
+  const TURNS = ['note', 'rect', 'ellipse', 'diamond', 'triangle', 'image', 'title']
+  const turnOf = (it) => (TURNS.includes(it.kind) ? Number(it.rot) || 0 : 0)
   // FigJam's text alignment for a note, shape or title; with none set, each kind's own way.
   const ALIGNS = ['left', 'center', 'right']
   const ownAlign = (kind) => (['rect', 'ellipse', 'diamond', 'triangle'].includes(kind) ? 'center' : 'left')
@@ -1503,12 +1506,14 @@
   function boxOfRef(ref) {
     if (!ref) return null
     const it = board.items.find((i) => i.id === ref)
-    if (it) return BINDS.includes(it.kind) && (it.page ?? firstPage()) === pageId ? { x: it.x, y: it.y, w: it.w ?? 0, h: it.h ?? 0, kind: it.kind } : null
+    if (it) return BINDS.includes(it.kind) && (it.page ?? firstPage()) === pageId ? { x: it.x, y: it.y, w: it.w ?? 0, h: it.h ?? 0, kind: it.kind, rot: turnOf(it) } : null
     const f = allFrames.get(ref)
     return f && f.page === pageId ? { x: f.x, y: f.y, w: f.W, h: f.H } : null
   }
   /** Where the line from a box's center towards a point leaves the box. */
   function edgeToward(b, p) {
+    // A turned object is met on its turned outline: found in its own frame, then turned back.
+    if (b.rot) return toOwnFrame(edgeToward({ ...b, rot: 0 }, toOwnFrame(p, b, b.rot)), b, -b.rot)
     const cx = b.x + b.w / 2
     const cy = b.y + b.h / 2
     const dx = p.x - cx
@@ -1577,9 +1582,6 @@
     for (let i = 2; i < pts.length - 2; i += 2) d += ` Q${pts[i]},${pts[i + 1]} ${r((pts[i] + pts[i + 2]) / 2)},${r((pts[i + 1] + pts[i + 3]) / 2)}`
     return `${d} L${pts[pts.length - 2]},${pts[pts.length - 1]}`
   }
-  // FigJam turns these about their middle; a section, line, drawing or stamp stays upright.
-  const TURNS = ['note', 'rect', 'ellipse', 'diamond', 'triangle', 'image', 'title']
-  const turnOf = (it) => (TURNS.includes(it.kind) ? Number(it.rot) || 0 : 0)
   /** A board object as drawn, turned where it is turned (CSS rotate, about its middle, apart from any transform). */
   function itemEl(it) {
     const el = itemShape(it)
@@ -1703,9 +1705,20 @@
     return g.length > 1 ? g : [id]
   }
   /** The box round some board objects and frames. */
+  /** The box round an object as drawn: a turned one's turned corners taken in, as Figma's bounds are. */
+  function drawnBox(it) {
+    const g = geometryOf(it)
+    const b = { x: g.x, y: g.y, w: g.w ?? 0, h: g.h ?? 0 }
+    const deg = turnOf(it)
+    if (!deg || !b.w || !b.h) return b
+    const corners = [[b.x, b.y], [b.x + b.w, b.y], [b.x, b.y + b.h], [b.x + b.w, b.y + b.h]].map(([x, y]) => toOwnFrame({ x, y }, b, -deg))
+    const x = Math.min(...corners.map((c) => c.x))
+    const y = Math.min(...corners.map((c) => c.y))
+    return { x: Math.round(x), y: Math.round(y), w: Math.round(Math.max(...corners.map((c) => c.x)) - x), h: Math.round(Math.max(...corners.map((c) => c.y)) - y) }
+  }
   function boxAround(ids, keys = []) {
     const rs = [
-      ...ids.map((id) => board.items.find((i) => i.id === id)).filter(Boolean).map(geometryOf).map((i) => ({ x: i.x, y: i.y, w: i.w ?? 0, h: i.h ?? 0 })),
+      ...ids.map((id) => board.items.find((i) => i.id === id)).filter(Boolean).map(drawnBox),
       ...keys.map((k) => allFrames.get(k)).filter(Boolean).map((f) => ({ x: f.x, y: f.y, w: f.W, h: f.H })),
     ]
     if (!rs.length) return { x: 0, y: 0, w: 0, h: 0 }
@@ -2561,7 +2574,7 @@
     if (!start.w && !start.h) return null
     const skip = new Set(ids)
     const others = [
-      ...items().filter((i) => !skip.has(i.id) && i.kind !== 'guide' && !['line', 'arrow', 'pencil'].includes(i.kind)).map(geometryOf).filter((i) => i.w && i.h).map((i) => ({ x: i.x, y: i.y, w: i.w, h: i.h })),
+      ...items().filter((i) => !skip.has(i.id) && i.kind !== 'guide' && !['line', 'arrow', 'pencil'].includes(i.kind)).map(drawnBox).filter((i) => i.w && i.h),
       ...frames().filter((f) => !keys.includes(f.key)).map((f) => ({ x: f.x, y: f.y, w: f.W, h: f.H })),
     ]
     const marks = (b, p, s) => [b[p], b[p] + b[s] / 2, b[p] + b[s]]
@@ -2696,7 +2709,7 @@
    *  them, the line caught on drawn. Returns how far each edge moves to catch. */
   function edgeCatcher(id) {
     const others = [
-      ...items().filter((i) => i.id !== id && i.kind !== 'guide' && !['line', 'arrow', 'pencil'].includes(i.kind)).map(geometryOf).filter((i) => i.w && i.h),
+      ...items().filter((i) => i.id !== id && i.kind !== 'guide' && !['line', 'arrow', 'pencil'].includes(i.kind)).map(drawnBox).filter((i) => i.w && i.h),
       ...frames().map((f) => ({ x: f.x, y: f.y, w: f.W, h: f.H })),
     ]
     const xs = others.flatMap((o) => [o.x, o.x + o.w / 2, o.x + o.w].map((v) => ({ v, o })))

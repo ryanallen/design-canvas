@@ -1719,19 +1719,30 @@
   let boardClip = null // { items, times }
   /** What is selected on the board: a drag box's or Shift's objects, or the one picked with its group. */
   const selectedItems = () => (chosen ? [...chosen.items] : picked ? withGroup(picked) : []).map((id) => board.items.find((i) => i.id === id)).filter((i) => i && i.kind !== 'guide')
+  /** As in FigJam, a section is copied, cut and duplicated with everything wholly inside it (as Alt+drag does). */
+  const withContents = (list) => {
+    const have = new Set(list.map((i) => i.id))
+    const more = list.filter((i) => i.kind === 'section').flatMap((sec) => inside(sec).items).filter((id) => !have.has(id) && have.add(id))
+    return [...list, ...more.map((id) => board.items.find((i) => i.id === id)).filter((i) => i && i.kind !== 'guide')]
+  }
   // Everything an object is, but where it is bound and which group it is in, which a copy is given anew; a guide's frame stays its own.
   const COPIED = ['kind', 'x', 'y', 'w', 'h', 'text', 'color', 'points', 'from', 'to', 'group', 'size', 'z', 'cols', 'gutter', 'margin', 'frame', 'src', 'route', 'dx', 'dy', 'weight', 'pen', 'ends', 'dash', 'fill', 'author']
   /** New objects like these, moved by dx, dy: a group copied is a new group, and a line holding an
    * object copied with it holds the copy; one holding something left behind lets go where it is. */
   async function placeCopies(list, dx, dy) {
     if (!serve) return hint(readOnly, 2000)
+    // A vote dot is a vote, not a thing to copy: copied, it would be one more vote.
+    list = list.filter((i) => !i.vote)
     const ids = new Map()
     const groups = new Map()
     const made = []
     const lines = list.filter((i) => ['line', 'arrow'].includes(i.kind) && (i.from || i.to))
+    // A stamp held by a note copied with it is held by the copy; one whose note stays behind stays loose where it is.
+    const held = list.filter((i) => i.kind === 'stamp' && i.to)
     try {
-      for (const src of [...list.filter((i) => !lines.includes(i)), ...lines]) {
+      for (const src of [...list.filter((i) => !lines.includes(i) && !held.includes(i)), ...held, ...lines]) {
         let it = Object.fromEntries(COPIED.filter((k) => src[k] != null).map((k) => [k, src[k]]))
+        if (held.includes(src)) it = ids.has(it.to) ? { ...it, to: ids.get(it.to) } : { ...it, to: '', dx: 0, dy: 0 }
         if (lines.includes(src)) {
           const keep = ['from', 'to'].every((k) => !it[k] || ids.has(it[k]))
           if (keep) for (const k of ['from', 'to']) it[k] = it[k] ? ids.get(it[k]) : it[k]
@@ -1758,7 +1769,7 @@
   // stair of copies is a key press each.
   let lastCopies = null
   const duplicateItems = async () => {
-    const list = selectedItems()
+    const list = withContents(selectedItems())
     if (!list.length) return
     let dx = 24
     let dy = 24
@@ -1814,7 +1825,7 @@
     return n ? ` The ${n === 1 ? 'screen is' : `${n} screens are`} files, so ${n === 1 ? 'it is' : 'they are'} left: Ctrl+D copies ${n === 1 ? 'it' : 'them'}.` : ''
   }
   function copyItems() {
-    const list = selectedItems()
+    const list = withContents(selectedItems())
     if (!list.length) {
       if (chosen?.frames?.size) { hint(screensLeft().trim(), 3000); return true }
       return false
@@ -1825,16 +1836,15 @@
   }
   /** Ctrl+X, as Figma's Cut: copied, then deleted; the first paste puts them back where they were. */
   function cutItems() {
-    const list = selectedItems().filter((i) => !isLocked(i.id))
+    const list = withContents(selectedItems()).filter((i) => !isLocked(i.id))
     if (!list.length) {
       if (chosen?.frames?.size) { hint(screensLeft().trim(), 3000); return true }
       return false
     }
     boardClip = { items: list.map((i) => ({ ...i })), times: -1 }
     hint(`Cut ${list.length === 1 ? 'it' : list.length}.${screensLeft()}`, screensLeft() ? 3000 : 900)
-    // What was cut is what goes: a section cut alone leaves what is in it.
-    if (chosen) removeChosen(undefined, { keepInside: true })
-    else removeItem(picked, { keepInside: true })
+    // What was cut is what goes: what was put on the clipboard, a section's contents with it, and no more.
+    removeChosen(list.map((i) => i.id), { keepInside: true })
     return true
   }
   // What was copied, as one box on the board.

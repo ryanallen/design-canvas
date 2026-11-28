@@ -344,7 +344,8 @@
   }
   // A right-click in a prototype: what is under it is selected unless it is already in the selection (so a right-click
   // on one of several keeps them all), and its menu opens there.
-  hooks.onContextMenu = (e, { frame, point }) => {
+  // `at` is where on the page the right-click was (one from inside a screen's own page carries the page's place).
+  hooks.onContextMenu = (e, { frame, point, at }) => {
     if (!frame?.doc || dc.tool !== 'select') return false
     if (editing) stopEditing(true)
     const deep = elementAt(frame, point)
@@ -359,7 +360,7 @@
     // Figma's Select layer: everything under the pointer, from the part itself out to what holds it all.
     const chain = []
     for (let x = deep; x && x.localName !== 'html'; x = x.parentElement) if (!SKIP.has(x.localName)) chain.push(x)
-    more({ x: e.clientX, y: e.clientY }, { frame, chain })
+    more(at ?? { x: e.clientX, y: e.clientY }, { frame, chain })
     return true
   }
   /** With "Click selects the whole block" (as Figma): a click outside the selection picks the outermost block holding the

@@ -723,6 +723,12 @@
           boardWheel(e, at.x, at.y)
         }, { passive: false })
         listenForPinch(f.doc, toBoard)
+        // So too a right-click: Safari hands it to the page under the pointer, which would show Safari's own menu.
+        f.doc.addEventListener('contextmenu', (e) => {
+          if (e.target.closest?.('[contenteditable="true"], [contenteditable="plaintext-only"], input, textarea')) return
+          const at = toBoard(e.clientX, e.clientY)
+          boardContextMenu(e, at.x, at.y, f.el ?? viewport)
+        })
       }
       // The file's own width, changed here, by an undo or by an agent, is the width the frame is drawn at.
       if (serve && !f.crop && f.doc?.head) {
@@ -982,13 +988,16 @@
   // A right-click opens the menu of what is under it, as in Figma: an element in a prototype, a board object (picked
   // first if it is not in the selection, with its group), or the board itself. Text being typed keeps the browser's
   // own menu, for its spelling.
-  viewport.addEventListener('contextmenu', (e) => {
-    if (e.target.closest('[contenteditable="true"], input, textarea')) return
+  viewport.addEventListener('contextmenu', (e) => boardContextMenu(e, e.clientX, e.clientY, e.target))
+  /** The right-click menu for a point on the page; `target` is what was clicked (a screen's frame for one that came
+   *  from inside a screen's own page). */
+  function boardContextMenu(e, cx, cy, target) {
+    if (target.closest('[contenteditable="true"], input, textarea')) return
     e.preventDefault()
-    const at = { x: e.clientX, y: e.clientY }
-    const itemEl = e.target.closest('.item')
-    const f = itemEl ? null : frameAt(e.clientX, e.clientY)
-    if (f && call('onContextMenu', e, { frame: f, point: toWorld(e.clientX, e.clientY) })) return
+    const at = { x: cx, y: cy }
+    const itemEl = target.closest('.item')
+    const f = itemEl ? null : frameAt(cx, cy)
+    if (f && call('onContextMenu', e, { frame: f, point: toWorld(cx, cy), at })) return
     if (itemEl && serve) {
       const id = itemEl.dataset.id
       if (!selectedItems().some((i) => i.id === id) && !chosen?.items.has(id)) {
@@ -1007,7 +1016,7 @@
       { label: 'Zoom to fit', key: 'Shift+1', run: fitAll },
       { label: 'Keyboard shortcuts', key: '?', run: openKeys },
     ].filter(Boolean))
-  })
+  }
   // ── pictures dropped or pasted onto the board ──
   // Each is saved into the folder's images/ and placed where it was dropped, at its own size (no wider than 1200),
   // side by side when there are several, all in one undo step, and selected.

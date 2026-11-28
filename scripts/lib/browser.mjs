@@ -122,6 +122,17 @@ export async function launchChromium(from, options = {}) {
         tried.push(`${root}/${name}: did not load (${e.message.split('\n')[0]})`)
         continue
       }
+      // ENGINE=webkit runs a check in Safari's engine instead, from the same Playwright.
+      if (process.env.ENGINE === 'webkit') {
+        try {
+          const browser = await createRequire(entry)(name).webkit.launch({ headless: true, ...options })
+          remember(root)
+          return { browser, via: `${name} in ${root} (webkit)` }
+        } catch (e) {
+          tried.push(`${root}/${name} webkit: did not launch (${e.message.split('\n')[0]})`)
+          continue
+        }
+      }
       for (const channel of [undefined, 'chrome', 'msedge']) {
         try {
           const browser = await chromium.launch({ headless: true, ...options, ...(channel ? { channel } : {}) })

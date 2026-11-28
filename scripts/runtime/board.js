@@ -1629,10 +1629,10 @@
     if (it.kind === 'image') return h('div', { class: cls, 'data-id': it.id, style: box }, /^(?:[\w-]+\/)*[\w-][\w.-]*\.(?:png|jpe?g|gif|webp|avif|svg)$/i.test(String(it.src ?? '')) ? h('img', { src: (data.pictures && /^data:image\//.test(data.pictures[it.src] ?? '') ? data.pictures[it.src] : null) ?? it.src, alt: '', draggable: 'false' }) : null, grip)
     if (it.kind === 'note') {
       const by = it.author === 'show' && it.by ? h('span', { class: 'by', contenteditable: 'false' }, it.by) : null
-      return h('div', { class: `${cls}${by ? ' with-by' : ''}`, 'data-id': it.id, style: `${box};background:${it.color || NOTE_COLORS[0]}${num(it.size) ? `;font-size:${num(it.size)}px` : ''}${ALIGNS.includes(it.align) ? `;text-align:${it.align}` : ''}` }, ...linked(it.text), by, grip)
+      return h('div', { class: `${cls}${by ? ' with-by' : ''}`, 'data-id': it.id, style: `${box};background:${it.color || NOTE_COLORS[0]}${num(it.size) ? `;font-size:${num(it.size)}px` : ''}${ALIGNS.includes(it.align) ? `;text-align:${it.align}` : ''}` }, ...formatted(it.text), by, grip)
     }
     if (it.kind === 'title') return h('div', { class: cls, 'data-id': it.id, style: `left:${it.x}px;top:${it.y}px;${it.color ? `color:${it.color};` : ''}${it.size ? `font-size:${num(it.size)}px;` : ''}${ALIGNS.includes(it.align) ? `text-align:${it.align}` : ''}` }, it.text || 'Title')
-    if (it.kind === 'rect' || it.kind === 'rounded' || it.kind === 'ellipse') return h('div', { class: `${cls}${it.fill === 'solid' ? ' filled' : ''}`, 'data-id': it.id, style: `${box};--c:${it.color || SHAPE_COLORS[0]}` }, h('span', { class: 'txt', style: [num(it.size) ? `font-size:${num(it.size)}px` : '', ALIGNS.includes(it.align) ? `text-align:${it.align}` : ''].filter(Boolean).join(';') || null }, ...linked(it.text)), grip)
+    if (it.kind === 'rect' || it.kind === 'rounded' || it.kind === 'ellipse') return h('div', { class: `${cls}${it.fill === 'solid' ? ' filled' : ''}`, 'data-id': it.id, style: `${box};--c:${it.color || SHAPE_COLORS[0]}` }, h('span', { class: 'txt', style: [num(it.size) ? `font-size:${num(it.size)}px` : '', ALIGNS.includes(it.align) ? `text-align:${it.align}` : ''].filter(Boolean).join(';') || null }, ...formatted(it.text)), grip)
     // A vote, as FigJam's: a dot; while its session goes on, only the one who cast it sees it.
     if (it.kind === 'stamp' && it.vote) {
       if (board.voting?.id === it.vote && it.by !== (me || '')) return null
@@ -1643,7 +1643,7 @@
       const form = s('svg', { class: 'form', viewBox: '0 0 100 100', preserveAspectRatio: 'none', 'aria-hidden': 'true' })
       form.append(s('polygon', { points: FORMS[it.kind].map((q) => q.join(',')).join(' ') }))
       if (FORM_LINES[it.kind]) form.append(s('path', { d: FORM_LINES[it.kind] }))
-      return h('div', { class: `${cls} poly${it.fill === 'solid' ? ' filled' : ''}`, 'data-id': it.id, style: `${box};--c:${it.color || SHAPE_COLORS[0]}` }, form, h('span', { class: 'txt', style: [num(it.size) ? `font-size:${num(it.size)}px` : '', ALIGNS.includes(it.align) ? `text-align:${it.align}` : ''].filter(Boolean).join(';') || null }, ...linked(it.text)), grip)
+      return h('div', { class: `${cls} poly${it.fill === 'solid' ? ' filled' : ''}`, 'data-id': it.id, style: `${box};--c:${it.color || SHAPE_COLORS[0]}` }, form, h('span', { class: 'txt', style: [num(it.size) ? `font-size:${num(it.size)}px` : '', ALIGNS.includes(it.align) ? `text-align:${it.align}` : ''].filter(Boolean).join(';') || null }, ...formatted(it.text)), grip)
     }
     if (it.kind === 'section') return h('div', { class: cls, 'data-id': it.id, style: `${box};--c:${it.color || SECTION_COLORS[0]}` }, h('span', { class: 'txt' }, it.text ?? ''), grip)
     if (it.kind === 'guide') {
@@ -3193,6 +3193,8 @@
     }
     const el = box?.querySelector('.txt') ?? box
     if (!el) return
+    // Typed as written: the marks that format it (**, ~, a leading "- ") show while it is typed.
+    if (['note', ...BOXES].includes(it.kind)) el.textContent = it.text ?? ''
     for (const g of box.querySelectorAll('.grip')) g.remove()
     box.querySelector('.by')?.remove()
     box.classList.add('editing')
@@ -3221,9 +3223,36 @@
         e.preventDefault()
         el.blur()
       }
+      // FigJam's text keys in a note or shape: Ctrl+B bold, Ctrl+Shift+X struck through, Ctrl+Shift+8 a bullet.
+      if (!['note', ...BOXES].includes(it.kind) || !(e.ctrlKey || e.metaKey)) return
+      const k = e.key.toLowerCase()
+      if (k === 'b' && !e.shiftKey) { e.preventDefault(); wrapWords('**') }
+      else if (k === 'x' && e.shiftKey) { e.preventDefault(); wrapWords('~~') }
+      else if ((e.code === 'Digit8' || k === '8' || k === '*') && e.shiftKey) { e.preventDefault(); bulletLine() }
     })
   }
-  const BOARD_WORD = { note: 'note', title: 'title', rect: 'shape', ellipse: 'shape', diamond: 'shape', triangle: 'shape', section: 'section', line: 'line', arrow: 'arrow' }
+  /** The words picked while typing wrapped in a format's marks, or let out of them when they are already in them; with
+   *  nothing picked, the marks go in with the cursor between them. */
+  function wrapWords(mark) {
+    const sel = document.getSelection()
+    const t = sel.toString()
+    if (t.length > mark.length * 2 && t.startsWith(mark) && t.endsWith(mark)) return document.execCommand('insertText', false, t.slice(mark.length, -mark.length))
+    document.execCommand('insertText', false, `${mark}${t}${mark}`)
+    if (!t) for (let i = 0; i < mark.length; i++) sel.modify('move', 'backward', 'character')
+  }
+  /** The line the cursor is on made a bullet ("- " at its start), or a bullet no longer. */
+  function bulletLine() {
+    const sel = document.getSelection()
+    sel.modify('move', 'backward', 'lineboundary')
+    sel.modify('extend', 'forward', 'character')
+    sel.modify('extend', 'forward', 'character')
+    if (/^[-*] $/.test(sel.toString())) document.execCommand('delete')
+    else {
+      sel.collapseToStart()
+      document.execCommand('insertText', false, '- ')
+    }
+  }
+  const BOARD_WORD = { note: 'note', title: 'title', ...Object.fromEntries(BOXES.map((k) => [k, 'shape'])), section: 'section', line: 'line', arrow: 'arrow' }
   async function newTitle(p) {
     if (!serve) return
     const id = await addItem({ kind: 'title', x: p.x, y: p.y, text: 'Title' })
@@ -3715,6 +3744,30 @@
   const ITEM_KEYS = ['kind', 'page', 'x', 'y', 'w', 'h', 'z', 'text', 'color', 'frame', 'from', 'to', 'group', 'cols', 'gutter', 'margin', 'points', 'size', 'src', 'route', 'dx', 'dy', 'weight', 'pen', 'ends', 'dash', 'fill', 'author', 'align', 'rot', 'vote']
   /** A board object's words with each web address in them a link, as FigJam's: Ctrl or Cmd + click opens it (a plain
       click picks the object, as anywhere on it), and where nothing can be edited a plain click opens it. */
+  /** A note's or shape's words as FigJam formats them: a line begun "- " or "* " a bullet, **bold**, ~struck~ (or
+   *  ~~struck~~), links as links. Built as elements, never as markup. */
+  function formatted(text) {
+    const out = []
+    String(text ?? '').split('\n').forEach((line, n) => {
+      if (n) out.push('\n')
+      const bullet = /^(\s*)[-*] (.*)$/.exec(line)
+      if (bullet) {
+        out.push(h('span', { class: 'bullet' }, `${bullet[1]}• `))
+        line = bullet[2]
+      }
+      out.push(...inlineFormats(line))
+    })
+    return out
+  }
+  /** Bold and struck words within a line, either inside the other. */
+  function inlineFormats(line) {
+    return line.split(/(\*\*[^*\n]+?\*\*|~~[^~\n]+?~~|~[^~\n]+?~)/).flatMap((part, i) => {
+      if (!part) return []
+      if (i % 2 === 0) return linked(part)
+      if (part.startsWith('**')) return [h('strong', {}, ...inlineFormats(part.slice(2, -2)))]
+      return [h('s', {}, ...inlineFormats(part.replace(/^~~?|~~?$/g, '')))]
+    })
+  }
   function linked(text) {
     const parts = String(text ?? '').split(/(https?:\/\/[^\s<>"]+)/)
     return parts.map((t, i) => {

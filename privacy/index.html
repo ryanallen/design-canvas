@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Design Canvas privacy</title>
+<meta name="description" content="How the public Design Canvas creator handles shared pages and browser data.">
+<link rel="canonical" href="https://ryanallen.com/design-canvas/privacy/">
+<style>body{margin:0;font:17px/1.6 system-ui,sans-serif;color:#171a20;background:#f5f5f6}header{background:#0e0e10;padding:18px max(24px,calc((100vw - 760px)/2))}header a{color:white;text-decoration:none;font-weight:650}main{max-width:760px;margin:auto;padding:60px 24px 100px}h1{font-size:clamp(38px,6vw,56px);line-height:1.1;letter-spacing:-.04em;margin:0}h2{font-size:26px;margin:38px 0 8px}a{color:#2655c7}</style>
+</head><body><header><a href="../">Design canvas</a></header><main>
+<h1>Privacy</h1>
+<p>The public Design Canvas creator stores the HTML pages and canvas title you submit so it can serve your share link. Anyone with that link can view the pages. Do not put private information in a public canvas.</p>
+<h2>Storage</h2>
+<p>Shared canvases are stored by Cloudflare for one year, then deleted. Each save creates a new link. The service does not require an account and does not store a name or email address. It uses your IP address to limit creation to 30 canvases per hour. That rate record is deleted after one hour. Cloudflare may process ordinary request logs as the hosting provider.</p>
+<h2>In your browser</h2>
+<p>Edits and comments you make on a public canvas are saved in that browser until you clear the site’s stored data. They are not sent to the service unless you choose <strong>Share a copy online</strong>. That action sends the current pages and board comments to create a new public link. Shared pages have scripts, embeds, and form actions removed.</p>
+<h2>ChatGPT plugin</h2>
+<p>When you ask the Design Canvas plugin to create or revise a public canvas, ChatGPT sends the title and HTML pages needed for that request to this service. A revised canvas gets a new link. The original remains available until its own one-year term ends.</p>
+<p>To keep work entirely on your computer, use the <a href="../install/">local Design Canvas</a>. It does not send your prototypes to this service.</p>
+</main></body></html>

@@ -1,0 +1,33 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "design-canvas",
+  "version": "1.0.0",
+  "description": "Create and share a visual canvas for HTML page designs.",
+  "author": {
+    "name": "Ryan Allen",
+    "url": "https://ryanallen.com/design-canvas/"
+  },
+  "homepage": "https://ryanallen.com/design-canvas/",
+  "repository": "https://github.com/ryanallen/design-canvas",
+  "keywords": ["design", "prototyping", "html", "whiteboard"],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Design Canvas",
+        "shortDescription": "Put HTML page designs on one shareable board.",
+        "longDescription": "Create a visual board from HTML page options, open a public link, and make revised copies for review.",
+        "developerName": "Ryan Allen",
+        "category": "Productivity",
+        "capabilities": ["Read", "Write"],
+        "websiteURL": "https://ryanallen.com/design-canvas/",
+        "privacyPolicyURL": "https://ryanallen.com/design-canvas/privacy/",
+        "defaultPrompt": [
+          "Put three landing page options on a Design Canvas.",
+          "Create a shareable canvas from these HTML pages.",
+          "Revise this Design Canvas and give me a new link."
+        ],
+        "brandColor": "#191D24"
+      }
+    }
+  }
+}

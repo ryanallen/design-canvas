@@ -1,0 +1,16 @@
+{
+  "name": "design-canvas-web",
+  "version": "1.0.0",
+  "description": "",
+  "main": "worker.js",
+  "scripts": {},
+  "keywords": [],
+  "author": "",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@modelcontextprotocol/server": "^2.3.1",
+    "sanitize-html": "^2.18.2",
+    "zod": "^4.6.7"
+  }
+}

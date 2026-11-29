@@ -490,6 +490,28 @@
     }
     for (const file of raw.keys()) data.files[file] = canvasHtml.tag(raw.get(file))
     on = true
+    dc.shareOnline = async () => {
+      const frames = data.pages.flatMap((p) => p.sections.flatMap((s) => s.groups.flatMap((g) => g.frames ?? []))).concat(data.loose ?? [])
+      const pages = [...new Map(frames.filter((f) => raw.has(f.file)).map((f) => [f.file, {
+        name: f.label || f.file.replace(/\.html$/i, ''), file: f.file, html: raw.get(f.file), width: f.w, height: f.h
+      }])).values()]
+      if (!pages.length || pages.length > 8) return dc.hint('Share one to eight prototype pages at a time.', 4000)
+      try {
+        const response = await realFetch('https://design-canvas-web.norml.workers.dev/api/canvases', {
+          method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ title: document.title, pages, lines: lines.filter((l) => /^<!-- (?:board|comment) \{/.test(l)) })
+        })
+        const result = await response.json()
+        if (!response.ok) throw new Error(result.error || 'The canvas could not be shared')
+        try {
+          await navigator.clipboard.writeText(result.url)
+          dc.hint('Share link copied. Anyone with it can open this canvas.', 4000)
+        } catch {
+          window.open(result.url, '_blank', 'noopener')
+          dc.hint('The shared canvas opened in a new tab. Copy its address to send it.', 5000)
+        }
+      } catch (err) { dc.hint(err.message, 5000) }
+    }
     dc.enableLocal('here', 'Edit, draw and comment: everything is kept in this browser, for you alone', true)
     dc.refreshBoard()
   }

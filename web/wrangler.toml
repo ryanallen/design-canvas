@@ -1,0 +1,20 @@
+name = "design-canvas-web"
+main = "worker.js"
+compatibility_date = "2026-11-28"
+
+[[rules]]
+type = "Text"
+globs = ["**/*.html"]
+fallthrough = true
+
+[[durable_objects.bindings]]
+name = "CANVASES"
+class_name = "Canvas"
+
+[[durable_objects.bindings]]
+name = "RATES"
+class_name = "RateGate"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Canvas", "RateGate"]

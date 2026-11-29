@@ -5525,6 +5525,7 @@
       { note: `Built ${when(data.builtAt)}${editLines.length ? ` · ${editLines.length} edit${editLines.length === 1 ? '' : 's'} recorded` : ''}` },
       '-',
       { label: 'Download the canvas', icon: 'download', run: downloadCanvas },
+      window.designCanvas?.shareOnline ? { label: 'Share a copy online', run: () => window.designCanvas.shareOnline() } : null,
       sel ? { label: `Download ${sel}`, icon: 'download', run: () => downloadFile(sel) } : null,
       serve ? { label: 'Rename', run: rename } : null,
       { label: 'History', run: openHistory },

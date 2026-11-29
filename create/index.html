@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Create a Design Canvas from HTML pages</title>
+<meta name="description" content="Paste up to eight HTML page designs and get one visual board you can edit, comment on, and share with a link.">
+<link rel="canonical" href="https://ryanallen.com/design-canvas/create/">
+<meta property="og:title" content="Create a Design Canvas from HTML pages">
+<meta property="og:description" content="Put HTML page options on one visual board and share the result.">
+<meta property="og:url" content="https://ryanallen.com/design-canvas/create/">
+<style>
+  :root { color-scheme: light; font: 16px/1.5 system-ui, sans-serif; color: #171a20; background: #f4f4f4; }
+  * { box-sizing: border-box; }
+  body { margin: 0; }
+  header { background: #0e0e10; color: white; padding: 16px max(20px, calc((100vw - 980px)/2)); }
+  header a { color: inherit; text-decoration: none; font-weight: 650; }
+  main { max-width: 980px; margin: auto; padding: 60px 20px 100px; }
+  h1 { font-size: clamp(38px, 6vw, 64px); letter-spacing: -.04em; line-height: 1.05; margin: 0; max-width: 740px; }
+  .lead { max-width: 680px; color: #555b63; font-size: 19px; margin: 20px 0 38px; }
+  form { display: grid; gap: 20px; }
+  label { display: grid; gap: 8px; font-weight: 600; }
+  input, textarea { width: 100%; border: 1px solid #c8cbd0; border-radius: 9px; padding: 12px 14px; font: inherit; background: white; color: #171a20; }
+  textarea { min-height: 280px; resize: vertical; font: 14px/1.5 ui-monospace, Consolas, monospace; }
+  input:focus, textarea:focus, button:focus-visible, a:focus-visible { outline: 3px solid #3e6ae1; outline-offset: 2px; }
+  .page { background: white; border: 1px solid #dddfe2; border-radius: 14px; padding: 24px; display: grid; gap: 18px; }
+  .page h2 { margin: 0; font-size: 20px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  button, .open { appearance: none; border: 0; border-radius: 9px; padding: 12px 20px; font: 600 16px system-ui, sans-serif; cursor: pointer; text-decoration: none; }
+  button.primary, .open { background: #3e6ae1; color: white; }
+  button.secondary { background: #e6e8eb; color: #171a20; }
+  button:disabled { opacity: .55; cursor: wait; }
+  #result { background: #eaf3ec; border: 1px solid #b7d2be; border-radius: 12px; padding: 20px; display: grid; gap: 8px; }
+  #result[hidden] { display: none; }
+  #result p { margin: 0; }
+  #message { min-height: 24px; color: #9b2626; }
+  .fine { color: #60666e; font-size: 14px; max-width: 680px; }
+</style>
+</head>
+<body>
+<header><a href="../">Design canvas</a></header>
+<main>
+  <h1>Put your HTML pages on one canvas.</h1>
+  <p class="lead">Paste a page or several options. You get a visual board with a link you can send to anyone. You can edit and comment on your copy in the browser.</p>
+  <form id="create">
+    <label>Canvas name<input name="title" maxlength="120" required placeholder="Landing page options"></label>
+    <div id="pages">
+      <section class="page">
+        <h2>Page 1</h2>
+        <label>Page name<input name="name" maxlength="120" required placeholder="Option A"></label>
+        <label>HTML<textarea name="html" required placeholder="Paste an HTML page here"></textarea></label>
+      </section>
+    </div>
+    <div class="actions"><button type="button" class="secondary" id="add">Add a page</button><button type="submit" class="primary" id="submit">Create canvas</button></div>
+    <p id="message" role="alert"></p>
+  </form>
+  <div id="result" hidden role="status"><strong>Your canvas is ready.</strong><p>Anyone with this link can open it for one year. A new save makes a new link.</p><p><a id="link" class="open">Open canvas</a></p><button type="button" class="secondary" id="copy">Copy link</button></div>
+  <p class="fine">Shared pages are public and static for one year. Scripts, embeds, and form actions are removed. For a private canvas with full prototype behavior, <a href="../install/">use Design Canvas on your computer</a>. <a href="../privacy/">Privacy</a>.</p>
+</main>
+<script>
+  const form = document.getElementById('create')
+  const pages = document.getElementById('pages')
+  const add = document.getElementById('add')
+  const submit = document.getElementById('submit')
+  const message = document.getElementById('message')
+  const result = document.getElementById('result')
+  const link = document.getElementById('link')
+  add.addEventListener('click', () => {
+    if (pages.children.length >= 8) return
+    const copy = pages.firstElementChild.cloneNode(true)
+    copy.querySelector('h2').textContent = `Page ${pages.children.length + 1}`
+    copy.querySelectorAll('input,textarea').forEach((el) => { el.value = ''; el.placeholder = '' })
+    pages.append(copy)
+    copy.querySelector('input').focus()
+    add.disabled = pages.children.length >= 8
+  })
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault()
+    message.textContent = ''
+    result.hidden = true
+    submit.disabled = true
+    try {
+      const body = { title: form.elements.title.value, pages: [...pages.children].map((page) => ({ name: page.querySelector('input').value, html: page.querySelector('textarea').value })) }
+      const response = await fetch('https://design-canvas-web.norml.workers.dev/api/canvases', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+      const data = await response.json()
+      if (!response.ok) throw new Error(data.error || 'The canvas could not be created')
+      link.href = data.url
+      result.hidden = false
+      result.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+    } catch (error) { message.textContent = error.message }
+    finally { submit.disabled = false }
+  })
+  document.getElementById('copy').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(link.href); document.getElementById('copy').textContent = 'Copied' }
+    catch { link.focus() }
+  })
+</script>
+</body>
+</html>

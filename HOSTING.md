@@ -1,6 +1,6 @@
 # Hosting a canvas
 
-A built `canvas.html` is one file that fetches nothing (unless it names a room, below), so any static host shows it. What else people can do with it depends on where it lives and what answers it there. This repository is public, so it holds no keys, tokens or private addresses, and none should ever go in. A host's secrets live in that host's own secret store.
+A built `canvas.html` is one file that opens from disk or any static host. It joins a room only when one is named. On the public web copy, **Share a copy online** sends the current pages and board to the hosted service when a visitor chooses it. What else people can do with the canvas depends on where it lives and what answers it there. This repository is public, so it holds no keys, tokens or private addresses, and none should ever go in. A host's secrets live in that host's own secret store.
 
 ## The ways, side by side
 
@@ -9,6 +9,7 @@ A built `canvas.html` is one file that fetches nothing (unless it names a room, 
 | Served by node on your machine (`canvas.mjs serve`) | You, and anyone at `127.0.0.1` | Everything, written into the folder | You |
 | Opened from disk in Chrome or Edge, Edit on | You | Everything, written into the folder | You |
 | Any static host, built with `"play": true` | Every visitor | Nothing. Each visitor's changes stay in their own browser | Nobody there. You are, in your own copy |
+| Public share link from the web creator | Every visitor in their own browser | The saved HTML pages and board at the time the link was made | Nobody can change that link; a new save makes a new link |
 | Any static host, with a comments endpoint | Nobody edits. Everyone can comment | Comments | Whoever the endpoint says |
 
 ## A static host, in play mode
@@ -20,6 +21,12 @@ This repository's own page works this way: GitHub Pages serves `index.html` from
 3. Publish `index.html` anywhere: GitHub Pages (Settings → Pages → Deploy from a branch), Cloudflare Pages, Netlify, an S3 bucket.
 
 Visitors edit, draw and comment, and it is all kept in their browser (localStorage) and seen by nobody else. No server, no keys, nothing to moderate.
+
+## Public share links
+
+The creator at `https://ryanallen.com/design-canvas/create/` sends one to eight static HTML pages to the Worker in `web/`. The Worker removes scripts, embeds, form actions and event handlers, then stores the pages in a SQLite-backed Durable Object. The returned `/c/<id>` link is public for one year. Visitors can edit their browser copy and choose **Share a copy online** in the canvas menu to make a new link. The old link stays as it was. Board and comment lines are included in a new copy. The service limits each connection to 30 new canvases an hour.
+
+Deploy the Worker from `web/` with `npx wrangler deploy`. Its `CANVASES` binding stores each shared canvas, and `RATES` keeps the one-hour creation limit. The public creator and the canvas menu call `/api/canvases`. ChatGPT calls its `/mcp` endpoint to create, read and revise public canvases.
 
 ## Locks
 

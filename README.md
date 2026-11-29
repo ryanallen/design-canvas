@@ -4,7 +4,7 @@ A skill that puts a folder of HTML prototypes on one board. You can view them, c
 
 Every page is also a whiteboard, with sticky notes, shapes with text, sections, arrows that stay attached, and a box you can draw to ask your agent about what's inside it. A folder with no prototypes opens as a plain whiteboard.
 
-It only needs Node. There's nothing to install, no build step, and the canvas never fetches anything from the internet, with two exceptions. A web font you pick in Properties is downloaded from Google Fonts into your folder. And a room you set up yourself lets people see each other and edit with you.
+The local canvas only needs Node. There's nothing else to install and no build step. A web font you pick in Properties is downloaded from Google Fonts into your folder. A room you set up yourself lets people see each other and edit with you. On the public web copy, **Share a copy online** sends the current static pages and board to the hosted service and gives you a public link.
 
 ## Install
 
@@ -27,12 +27,18 @@ node scripts/canvas.mjs check  <folder>   # the gate
 node scripts/canvas.mjs accept <folder> <prototype.html>
 ```
 
+## ChatGPT plugin
+
+`plugins/design-canvas/` contains a ChatGPT plugin that creates and revises public canvas links through the hosted service in `web/`. Run `node scripts/package-plugin.mjs` to assemble the plugin in `.dev/plugin-dist/design-canvas/`, then zip that folder's contents for submission. The local Design Canvas above still edits the original HTML files on your computer.
+
 ## Files
 
 | File | What it is |
 | --- | --- |
 | [SKILL.md](SKILL.md) | What it does, when to use it, the commands, the lines it keeps, the agent endpoints |
 | [HOSTING.md](HOSTING.md) | How to put a canvas on a website. Covers play mode, locks, shared comments through a Cloudflare Worker or GitHub sign-in, and where a host's secrets go |
+| `web/` | Cloudflare Worker that saves public static canvas links and serves the ChatGPT MCP tools |
+| `create/`, `compare-html-designs/`, `review-html-prototypes/`, `privacy/` | Public creator, use cases and privacy details |
 | `Design Canvas.cmd`, `Design Canvas.command` | Double-click launchers for Windows and Mac. They run `scripts/app.mjs` |
 | [scripts/app.mjs](scripts/app.mjs) | The launcher. It asks for a folder, then shows a numbered menu |
 | [scripts/runtime/local.js](scripts/runtime/local.js) | Editing from disk with no server. The page writes into the folder you give it |

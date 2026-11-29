@@ -111,7 +111,7 @@ function mcp(env, request) {
       title: 'Create a Design Canvas',
       description: 'Use when the user wants to compare, present or share one to eight HTML page designs on a visual canvas. Creates a public, immutable link. Do not use for private content or interactive scripts.',
       inputSchema: z.object({ title: z.string().max(120), pages: z.array(z.object({ name: z.string().max(120), html: z.string().max(MAX_PAGE), width: z.number().optional(), height: z.number().optional() })).min(1).max(8) }),
-      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true }
     }, async (args) => {
       try { const result = await save(env, args, request); return { content: [{ type: 'text', text: `Open the canvas: ${result.url}` }], structuredContent: result } }
       catch (e) { return { isError: true, content: [{ type: 'text', text: e.message }] } }
@@ -120,16 +120,16 @@ function mcp(env, request) {
       title: 'Read a Design Canvas',
       description: 'Use when the user provides a public Design Canvas link and asks to review its HTML pages before revising or discussing them.',
       inputSchema: z.object({ id: z.string().regex(ID) }),
-      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true }
     }, async ({ id }) => {
       const project = await read(env, id)
       return project ? { content: [{ type: 'text', text: JSON.stringify(project) }], structuredContent: project } : { isError: true, content: [{ type: 'text', text: 'Canvas not found' }] }
     })
     server.registerTool('revise_canvas', {
       title: 'Revise a Design Canvas',
-      description: 'Use when the user asks to change a public Design Canvas. Creates a new link and leaves the original unchanged. Read the canvas first.',
+      description: 'Use when the user asks to change a public Design Canvas. Loads the source canvas, creates a new public link, and leaves the original unchanged.',
       inputSchema: z.object({ id: z.string().regex(ID), title: z.string().max(120).optional(), pages: z.array(z.object({ name: z.string().max(120), html: z.string().max(MAX_PAGE), width: z.number().optional(), height: z.number().optional() })).min(1).max(8) }),
-      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true }
     }, async ({ id, title, pages }) => {
       try {
         const before = await read(env, id)
@@ -146,7 +146,15 @@ function mcp(env, request) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url)
+    if (url.pathname === '/.well-known/openai-apps-challenge' && request.method === 'GET') {
+      return env.OPENAI_APPS_CHALLENGE ? new Response(env.OPENAI_APPS_CHALLENGE, { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } }) : new Response('Not found', { status: 404 })
+    }
     if (url.pathname === '/mcp') return mcp(env, request)
+    const admin = /^\/admin\/canvas\/([a-zA-Z0-9_-]{20,40})$/.exec(url.pathname)
+    if (admin && request.method === 'DELETE') {
+      if (!env.ADMIN_TOKEN || request.headers.get('authorization') !== `Bearer ${env.ADMIN_TOKEN}`) return error('Not found', 404)
+      return env.CANVASES.get(env.CANVASES.idFromName(admin[1])).fetch('https://canvas/delete', { method: 'DELETE' })
+    }
     if (url.pathname === '/api/canvases' && request.method === 'OPTIONS') {
       const origin = request.headers.get('origin')
       return allowedOrigin(origin) ? new Response(null, { status: 204, headers: { 'access-control-allow-origin': origin, 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'content-type', 'vary': 'Origin' } }) : error('This page cannot save a canvas', 403)
@@ -180,6 +188,7 @@ export default {
 export class Canvas {
   constructor(ctx) { this.ctx = ctx }
   async fetch(req) {
+    if (req.method === 'DELETE') { await this.ctx.storage.deleteAll(); return new Response(null, { status: 204 }) }
     if (req.method === 'PUT') {
       if (await this.ctx.storage.get('project')) return error('Canvas already exists', 409)
       await this.ctx.storage.put('project', { ...(await req.json()), expiresAt: Date.now() + 365 * 24 * 60 * 60 * 1000 })

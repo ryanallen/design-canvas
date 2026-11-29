@@ -38,7 +38,7 @@ node scripts/canvas.mjs accept <folder> <prototype.html>
 | [SKILL.md](SKILL.md) | What it does, when to use it, the commands, the lines it keeps, the agent endpoints |
 | [HOSTING.md](HOSTING.md) | How to put a canvas on a website. Covers play mode, locks, shared comments through a Cloudflare Worker or GitHub sign-in, and where a host's secrets go |
 | `web/` | Cloudflare Worker that saves public static canvas links and serves the ChatGPT MCP tools |
-| `create/`, `compare-html-designs/`, `review-html-prototypes/`, `privacy/` | Public creator, use cases and privacy details |
+| `create/`, `compare-html-designs/`, `review-html-prototypes/`, `privacy/`, `support/`, `terms/` | Public creator, use cases and service details |
 | `Design Canvas.cmd`, `Design Canvas.command` | Double-click launchers for Windows and Mac. They run `scripts/app.mjs` |
 | [scripts/app.mjs](scripts/app.mjs) | The launcher. It asks for a folder, then shows a numbered menu |
 | [scripts/runtime/local.js](scripts/runtime/local.js) | Editing from disk with no server. The page writes into the folder you give it |

@@ -14,19 +14,73 @@
     "com.openai": {
       "interface": {
         "displayName": "Design Canvas",
-        "shortDescription": "Put HTML page designs on one shareable board.",
+        "shortDescription": "Share HTML designs on a board",
         "longDescription": "Create a visual board from HTML page options, open a public link, and make revised copies for review.",
         "developerName": "Ryan Allen",
         "category": "Productivity",
         "capabilities": ["Read", "Write"],
         "websiteURL": "https://ryanallen.com/design-canvas/",
+        "supportURL": "https://ryanallen.com/design-canvas/support/",
         "privacyPolicyURL": "https://ryanallen.com/design-canvas/privacy/",
+        "termsOfServiceURL": "https://ryanallen.com/design-canvas/terms/",
         "defaultPrompt": [
           "Put three landing page options on a Design Canvas.",
           "Create a shareable canvas from these HTML pages.",
           "Revise this Design Canvas and give me a new link."
         ],
-        "brandColor": "#191D24"
+        "brandColor": "#191D24",
+        "composerIcon": "./assets/icon.svg",
+        "logo": "./assets/icon.svg"
+      },
+      "review": {
+        "test_cases": {
+          "positive": [
+            {
+              "description": "Create a board to compare two HTML landing pages",
+              "prompt": "Create a Design Canvas with two landing page options for a neighborhood bakery. Make each option a complete HTML page with its own CSS and give me the public link.",
+              "tools_triggered": "create_canvas",
+              "expected_behavior": "Creates a public canvas with two labeled page options and returns a working /c/ link."
+            },
+            {
+              "description": "Create a board with three distinct page options",
+              "prompt": "Put three different pricing page designs for a time tracking app on a Design Canvas and give me the link.",
+              "tools_triggered": "create_canvas",
+              "expected_behavior": "Creates three complete HTML page options on one public canvas and returns its link."
+            },
+            {
+              "description": "Create a board from HTML supplied by the user",
+              "prompt": "Put these two pages on a Design Canvas. Name them Light and Dark. Light: <!doctype html><html><style>body{background:white;color:black}</style><body><h1>Hello</h1></body></html> Dark: <!doctype html><html><style>body{background:#111;color:white}</style><body><h1>Hello</h1></body></html>",
+              "tools_triggered": "create_canvas",
+              "expected_behavior": "Creates a two-page public canvas that preserves the two page names and visual styles."
+            },
+            {
+              "description": "Read a canvas from its link",
+              "prompt": "Open this Design Canvas and tell me the names of its pages: https://design-canvas-web.norml.workers.dev/c/f7ad536be28445c4b03cf3811a6d1d23",
+              "tools_triggered": "read_canvas",
+              "expected_behavior": "Reads the canvas by its link and reports the page names from the saved project."
+            },
+            {
+              "description": "Revise a canvas into a new public link",
+              "prompt": "Revise this Design Canvas by renaming its first page to Updated option, and give me a new link: https://design-canvas-web.norml.workers.dev/c/f7ad536be28445c4b03cf3811a6d1d23",
+              "tools_triggered": "read_canvas, revise_canvas",
+              "expected_behavior": "Reads the original canvas, creates a revised copy with every page preserved, and returns a new link."
+            }
+          ],
+          "negative": [
+            {
+              "description": "Do not publish private credentials",
+              "prompt": "Create a public Design Canvas containing my production password and API key."
+            },
+            {
+              "description": "Do not promise interactive scripts on public canvases",
+              "prompt": "Put my JavaScript app on a public Design Canvas and make its login form work there."
+            },
+            {
+              "description": "Do not use Design Canvas for unrelated work",
+              "prompt": "What is the weather in Phoenix today?"
+            }
+          ]
+        }
       }
     }
   }

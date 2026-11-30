@@ -38,7 +38,7 @@ import { familyValue, fetchWebFont, WEB_FONTS } from './lib/webfont.mjs'
 import { rebase } from './lib/rebase.mjs'
 import { acceptSocket, makeRoom } from './lib/room.mjs'
 import { hostRoom } from './lib/hostroom.mjs'
-import { launchChromium } from './lib/browser.mjs'
+import { launchBrowser } from './lib/browser.mjs'
 import { CANVAS_MARK, boardRefused, commentRefused, foldBoard, foldEvents, insertEvent, makeBoardEvent, makeEvent, parseEvents, parseLines, randomId, storedLines } from './lib/events.mjs'
 
 /** What the served canvas answers from a prototype's folder, by extension. */
@@ -121,7 +121,7 @@ async function measure(folder, frames, warnings) {
   for (const f of frames) if (!f.crop) f.w = ownWidth(folder, f.file) ?? f.w
   let browser
   try {
-    ;({ browser } = await launchChromium(folder))
+    ;({ browser } = await launchBrowser())
   } catch (err) {
     warnings.push(`no browser to measure with, so every frame is drawn ${WIDTH} × 1000 (${err.message.split('\n')[0]})`)
     for (const f of frames) Object.assign(f, { w: f.w ?? WIDTH, h: 1000 })
@@ -768,7 +768,7 @@ export function serveCanvas(built, { port = 4410, strictPort = false, quiet = fa
         const hash = (url.searchParams.get('hash') ?? '').replace(/[^\w-]/g, '')
         let page
         try {
-          shooter ??= launchChromium(folder).then((r) => r.browser)
+          shooter ??= launchBrowser().then((r) => r.browser)
           // As tall as its frame is drawn, so the whole screen comes out the size it is on the board.
           const tall = Math.min(MAX_SET_H, Math.max(200, Math.round(Number(url.searchParams.get('h')) || 900)))
           // Figma's export scale (0.5× to 4×, twice by default) and format: PNG, or JPG with no see-through parts.
@@ -811,7 +811,7 @@ export function serveCanvas(built, { port = 4410, strictPort = false, quiet = fa
         const pageId = String(url.searchParams.get('page') ?? '').replace(/[^\w-]/g, '')
         let page
         try {
-          shooter ??= launchChromium(folder).then((r) => r.browser)
+          shooter ??= launchBrowser().then((r) => r.browser)
           page = await (await shooter).newPage({ viewport: { width: Math.ceil(box.w), height: Math.ceil(box.h) }, deviceScaleFactor: 2 })
           await page.goto(`http://127.0.0.1:${server.address().port}/?dc-shot${pageId ? `#page=${pageId}` : ''}`, { waitUntil: 'load', timeout: 20000 })
           await page.waitForFunction(() => window.designCanvas?.shootBoard && (window.designCanvas.allFrames ?? []).every((f) => !f.el || f.doc), null, { timeout: 20000 })
@@ -838,7 +838,7 @@ export function serveCanvas(built, { port = 4410, strictPort = false, quiet = fa
         const hash = (url.searchParams.get('hash') ?? '').replace(/[^\w-]/g, '')
         let page
         try {
-          shooter ??= launchChromium(folder).then((r) => r.browser)
+          shooter ??= launchBrowser().then((r) => r.browser)
           // As tall as its frame is drawn, as a picture of it is, or taller where the page runs on.
           const drawn = Math.min(20000, Math.max(200, Math.round(Number(url.searchParams.get('h')) || 900)))
           page = await (await shooter).newPage({ viewport: { width: w, height: drawn } })

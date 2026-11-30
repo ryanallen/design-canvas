@@ -12,11 +12,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: A Playwright for the runner only (the skill brings none of its own)
-        run: |
-          npm i --prefix "$RUNNER_TEMP/pw" playwright@1.48.2
-          npx --prefix "$RUNNER_TEMP/pw" playwright install chromium
-          echo "CANVAS_PLAYWRIGHT=$RUNNER_TEMP/pw/node_modules" >> "$GITHUB_ENV"
       - name: Unit tests
         run: node --test "scripts/lib/*.test.mjs"
       - name: The launcher builds the example folder

@@ -63,7 +63,7 @@ A built canvas opened from disk in Chrome or Edge can edit itself with no server
 - **check** is the gate. It works through a real browser. It makes each kind of edit and undoes each one. It leaves a comment and a sticky note and reads them back. It opens Play and looks at the page 390 wide. It fails on an error or on any request off the machine. Nothing it does is written to disk.
 - **accept** says a prototype changed on purpose since its last canvas edit, because its build script now carries the edits. Then `build` stops refusing it.
 
-Measuring each prototype's height needs a Chromium. `scripts/lib/browser.mjs` finds a Playwright already on the machine, or uses `CANVAS_PLAYWRIGHT` pointing at a `node_modules` folder that holds one. Without one, frames are drawn 1440 × 1000 and `check` cannot run.
+The canvas needs Node 22 or newer and nothing else: no npm, no packages. Measuring at build time, PNG, PDF and board pictures, and `check` use the Chrome, Edge, Brave or Chromium already on the computer. `scripts/lib/browser.mjs` finds it, starts it in the background with no window and drives it over its own DevTools connection. `CANVAS_BROWSER`, the path to a browser program, is tried first. Without any of them, `build` draws frames 1440 × 1000 until the board opens and sizes each frame itself, pictures and PDFs can't be made, and `check` cannot run.
 
 ## What it reads
 

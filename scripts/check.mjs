@@ -10,7 +10,7 @@ import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import { applyEdit, parse } from './lib/html.mjs'
-import { launchChromium } from './lib/browser.mjs'
+import { launchBrowser } from './lib/browser.mjs'
 
 const sha = (t) => crypto.createHash('sha1').update(t).digest('hex')
 
@@ -61,7 +61,7 @@ export async function check(options, { buildCanvas, serveCanvas } = {}) {
   const server = serveCanvas(built, { port: 0, quiet: true, memory: true })
   await new Promise((r) => server.listening ? r() : server.once('listening', r))
   const base = `http://127.0.0.1:${server.address().port}`
-  const { browser } = await launchChromium(folder)
+  const { browser } = await launchBrowser()
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
   page.on('pageerror', (e) => problems.push(`thrown: ${e.message}`))
   page.on('console', (m) => { if (m.type() === 'error' && !expectedErrors) problems.push(`console: ${m.text()}`) })
@@ -748,7 +748,7 @@ export async function check(options, { buildCanvas, serveCanvas } = {}) {
         must(await p2.evaluate(() => /Editing/.test(document.querySelector('#canvas-mode').textContent)), 'editing turned off')
         const seen = await p2.evaluate(() => ({ hint: document.querySelector('#hint').textContent, loose: (window.designCanvas.data.loose || []).map((l) => l.file), all: window.designCanvas.allFrames.map((f) => `${f.file}@${f.page}`), page: window.designCanvas.page }))
         must(await p2.evaluate(() => window.designCanvas.frames.some((f) => f.file === 'new-board.html')), `no frame for the new file: ${JSON.stringify(seen)}`)
-        must(/<main /.test(await opfs('new-board.html')), 'new-board.html was not written')
+        must(/<main[\s>]/.test(await opfs('new-board.html')), 'new-board.html was not written')
       })
 
       await step('From disk: a picture dropped on the board is saved into images/ and placed', async () => {

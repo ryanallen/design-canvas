@@ -16,7 +16,7 @@ Double-click **Design Canvas.cmd** on Windows or **Design Canvas.command** on a 
 
 A built `canvas.html` opened in Chrome or Edge can edit itself. Click **Viewing · Edit** at the top and pick its folder once. Nothing is left running in the background.
 
-Both ways need [Node](https://nodejs.org) installed.
+Both ways need [Node](https://nodejs.org) 22 or newer, and nothing else. Pictures, PDFs and `check` use the Chrome, Edge, Brave or Chromium already on the computer.
 
 The same from a terminal:
 
@@ -53,7 +53,7 @@ node scripts/canvas.mjs accept <folder> <prototype.html>
 | [scripts/lib/write.mjs](scripts/lib/write.mjs) | Writes every file whole or not at all, by writing a hidden file beside it and renaming it over the original |
 | [scripts/lib/inline.mjs](scripts/lib/inline.mjs) | A prototype made self-contained |
 | [scripts/lib/crop.mjs](scripts/lib/crop.mjs) | One option's column cut out of a comparison board |
-| [scripts/lib/browser.mjs](scripts/lib/browser.mjs) | Finds a Chromium the machine already has, to measure and to check |
+| [scripts/lib/browser.mjs](scripts/lib/browser.mjs) | Drives the Chrome, Edge, Brave or Chromium already on the computer, to measure, take pictures and check |
 | [scripts/runtime/shell.html](scripts/runtime/shell.html) | The page: top bar, board, panels, toolbars |
 | [scripts/runtime/board.js](scripts/runtime/board.js) | Pages, layout, pan and zoom, frames, comments, the whiteboard's objects and selection box, Play |
 | [scripts/runtime/canvas.css](scripts/runtime/canvas.css) | The window's look |

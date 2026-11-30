@@ -715,6 +715,9 @@
   }
   function apply() {
     world.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.z})`
+    // will-change only while the board moves: WebKit keeps a will-change layer painted at the scale
+    // it was made at and stretches it, so the board stays blurry after a zoom until it is dropped.
+    world.classList.add('moving')
     placePeers()
     sendView()
     // A pan leaves the zoom as it was: the counter-scaled labels, pins and strokes are restyled only on a zoom.
@@ -737,6 +740,7 @@
     }
     clearTimeout(loadTimer)
     loadTimer = setTimeout(() => {
+      world.classList.remove('moving')
       loadVisible()
       store.set(`view:${pageId}`, view)
     }, 120)

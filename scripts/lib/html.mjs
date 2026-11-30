@@ -747,7 +747,8 @@ export const canvasRules = (src) => parseRules(canvasStyle(src).css).map((r) => 
 export function linkSheet(html, href) {
   const esc = href.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   if (new RegExp(`<link\\b[^>]*href=["']${esc}["']`, 'i').test(html)) return html
-  const tag = `<link rel="stylesheet" href="${href}">`
+  // Built in pieces so a published canvas carrying this code never reads as a page that links a sheet.
+  const tag = ['<', 'link rel="stylesheet" href="', href, '">'].join('')
   const head = /<\/head\s*>/i.exec(html)
   if (head) {
     const lineStart = html.lastIndexOf('\n', head.index) + 1

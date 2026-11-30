@@ -61,7 +61,8 @@ body.tool-arrow-right #viewport, body.tool-chevron #viewport, body.tool-star #vi
 body.tool-line #viewport, body.tool-arrow #viewport, body.tool-pencil #viewport, body.tool-artboard #viewport,
 body.tool-guide #viewport { cursor: crosshair; }
 body.tool-text #viewport { cursor: text; }
-#world { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
+#world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+#world.moving { will-change: transform; }
 /* Flows: never thinner on screen than 2px, drawn over the frames, never in the way of a click. */
 #world svg.flows { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; z-index: 3; }
 #world svg.flows path { fill: none; stroke: var(--accent); stroke-width: max(4px, calc(2px * var(--iz, 1))); opacity: 0.9; }

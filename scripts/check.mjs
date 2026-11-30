@@ -64,7 +64,10 @@ export async function check(options, { buildCanvas, serveCanvas } = {}) {
   const { browser } = await launchBrowser()
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
   page.on('pageerror', (e) => problems.push(`thrown: ${e.message}`))
-  page.on('console', (m) => { if (m.type() === 'error' && !expectedErrors) problems.push(`console: ${m.text()}`) })
+  // The check's own init scripts (addInitScript) are put into every frame, so a prototype's sandboxed iframe with no
+  // allow-scripts reports them blocked: that message is this harness's, not the canvas's.
+  const harness = (t) => /^Blocked script execution in 'about:srcdoc' because the document's frame is sandboxed/.test(t)
+  page.on('console', (m) => { if (m.type() === 'error' && !expectedErrors && !harness(m.text())) problems.push(`console: ${m.text()}`) })
   let expectedErrors = 0
   await page.route('**/*', (route) => {
     const u = route.request().url()
@@ -161,7 +164,11 @@ export async function check(options, { buildCanvas, serveCanvas } = {}) {
       must(p, `nothing matches ${selector}`)
       await page.mouse.move(p.x, p.y)
       if (opts.alt) await page.keyboard.down('Alt')
+      // A plain click presses a link or button in an artboard; Ctrl+click selects it. On a Mac that is ⌘+click,
+      // since Control+click there is the context menu.
+      if (opts.ctrl) await page.keyboard.down('ControlOrMeta')
       await page.mouse.click(p.x, p.y)
+      if (opts.ctrl) await page.keyboard.up('ControlOrMeta')
       if (opts.alt) await page.keyboard.up('Alt')
       await wait(150)
       // A click lands on the innermost element there; Esc climbs to the one meant, as a person would.
@@ -195,7 +202,9 @@ export async function check(options, { buildCanvas, serveCanvas } = {}) {
       // with copies is left to the copies step.
       const ed = window.designCanvas.editor
       const own = (e) => ed.climb(e) === e && ed.copiesOf(e).length === 1
-      const el = [...f.doc.querySelectorAll('[data-cv]')].find((e) => /^(p|li|h1|h2|h3|span|td)$/.test(e.localName) && plain(e) && own(e) && [...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim()) && !e.children.length && e.getBoundingClientRect().width > 4)
+      // One a person can click: a page drawn under an open dialog has text the dialog's scrim covers.
+      const hit = (e) => { const r = e.getBoundingClientRect(); const t = f.doc.elementFromPoint(r.left + Math.min(r.width * 0.3, 60), r.top + r.height / 2); return !!t && (t === e || e.contains(t)) }
+      const el = [...f.doc.querySelectorAll('[data-cv]')].find((e) => /^(p|li|h1|h2|h3|span|td)$/.test(e.localName) && plain(e) && own(e) && [...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim()) && !e.children.length && e.getBoundingClientRect().width > 4 && hit(e))
       return el ? Number(el.dataset.cv) : null
     }, target.key)
     must(textSel != null, 'no plain text element to edit')
@@ -266,8 +275,10 @@ export async function check(options, { buildCanvas, serveCanvas } = {}) {
       const f = window.designCanvas.frames.find((x) => x.key === key)
       const ed = window.designCanvas.editor
       const own = (e) => ed.climb(e) === e && ed.copiesOf(e).length === 1
-      const el = [...f.doc.querySelectorAll('body [data-cv]')].find((e) => e.nextElementSibling?.dataset.cv && own(e) && own(e.nextElementSibling) && !['script', 'style'].includes(e.localName) && !['script', 'style'].includes(e.nextElementSibling.localName) && e.getBoundingClientRect().height > 4 && e.localName !== 'body' && getComputedStyle(e).position === 'static' && !getComputedStyle(e).display.startsWith('inline') && !getComputedStyle(e.nextElementSibling).display.startsWith('inline'))
-      return el ? { a: Number(el.dataset.cv), b: Number(el.nextElementSibling.dataset.cv) } : null
+      const hit = (e) => { const r = e.getBoundingClientRect(); const t = f.doc.elementFromPoint(r.left + Math.min(r.width * 0.3, 60), r.top + r.height / 2); return !!t && (t === e || e.contains(t)) }
+      const el = [...f.doc.querySelectorAll('body [data-cv]')].find((e) => e.nextElementSibling?.dataset.cv && own(e) && own(e.nextElementSibling) && hit(e) && !['script', 'style'].includes(e.localName) && !['script', 'style'].includes(e.nextElementSibling.localName) && e.getBoundingClientRect().height > 4 && e.localName !== 'body' && getComputedStyle(e).position === 'static' && !getComputedStyle(e).display.startsWith('inline') && !getComputedStyle(e.nextElementSibling).display.startsWith('inline'))
+      // A group in a flex or grid row has no box of its own (editor.js, group), so the wrap carries display: contents there.
+      return el ? { a: Number(el.dataset.cv), b: Number(el.nextElementSibling.dataset.cv), laid: /flex|grid/.test(getComputedStyle(el.parentElement).display) } : null
     }, target.key)
 
     await step('Reorder: Alt+Down moves it one place', async () => {
@@ -284,7 +295,7 @@ export async function check(options, { buildCanvas, serveCanvas } = {}) {
       await pick(pair.a, { alt: true })
       await page.keyboard.press('Control+g')
       await settle()
-      expectOnly(applyEdit(original, { op: 'wrap', cv: [pair.a], tag: 'div' }).src, 'group')
+      expectOnly(applyEdit(original, { op: 'wrap', cv: [pair.a], tag: 'div', style: pair.laid ? 'display: contents' : undefined }).src, 'group')
       await page.keyboard.press('Control+Shift+g')
       await settle()
       must(mem(file) === original, 'ungroup did not give back the file')
@@ -338,17 +349,24 @@ export async function check(options, { buildCanvas, serveCanvas } = {}) {
       const cls = await page.evaluate((key) => {
         const f = window.designCanvas.frames.find((x) => x.key === key)
         const ed = window.designCanvas.editor
-        const el = [...f.doc.querySelectorAll('body [data-cv][class]')].find((e) => ed.copiesOf(e).length > 1 && e.getBoundingClientRect().width > 8 && e.getBoundingClientRect().height > 8)
-        return el ? { cv: Number(el.dataset.cv), n: ed.copiesOf(el).length, selector: ed.copiesSelector(el) } : null
+        const hit = (e) => { const r = e.getBoundingClientRect(); const t = f.doc.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!t && (t === e || e.contains(t)) }
+        const el = [...f.doc.querySelectorAll('body [data-cv][class]')].find((e) => ed.copiesOf(e).length > 1 && e.getBoundingClientRect().width > 8 && e.getBoundingClientRect().height > 8 && hit(e))
+        if (!el) return null
+        // The click goes where the copy itself is hit: near its corner unless a rounded corner gives that point to its parent.
+        const r = el.getBoundingClientRect()
+        const hits = (dx, dy) => { const t = f.doc.elementFromPoint(r.left + Math.min(r.width * dx, 60), r.top + r.height * dy); return t && (t === el || el.contains(t)) }
+        const at = hits(0.05, 0.1) ? { dx: 0.05, dy: 0.1 } : { dx: 0.5, dy: 0.5 }
+        at.ctrl = !!el.closest('a[href], button, input, select, textarea, label, summary')
+        return { cv: Number(el.dataset.cv), n: ed.copiesOf(el).length, selector: ed.copiesSelector(el), at }
       }, target.key)
       if (!cls) return 'no repeated element in this frame; skipped'
-      let { sel } = await pick(cls.cv, { dx: 0.05, dy: 0.1 })
-      must(sel && sel.n === 1, `a click selected ${sel?.n} elements, not the one clicked`)
+      let { sel } = await pick(cls.cv, cls.at)
+      must(sel && sel.n === 1 && sel.cv === cls.cv, `a click selected ${sel?.n} elements (${sel?.tag} ${sel?.cv}), not the one clicked (${cls.cv})`)
       await page.evaluate(() => window.designCanvas.editor.setStyle({ opacity: '0.9' }))
       await settle()
       expectOnly(applyEdit(original, { op: 'style', cv: cls.cv, props: { opacity: '0.9' } }).src, 'style on the one copy')
       await undoBack('the style on one copy')
-      ;({ sel } = await pick(cls.cv, { dx: 0.05, dy: 0.1 }))
+      ;({ sel } = await pick(cls.cv, cls.at))
       await page.click('#float [title="More"]')
       await page.click('#menu .mi:has-text("Select every copy")')
       sel = await selected()
@@ -361,7 +379,9 @@ export async function check(options, { buildCanvas, serveCanvas } = {}) {
     })
 
     await step('T adds a text element inside the frame', async () => {
-      const p = await pointOf('body', 0.5, 0.02)
+      // On a text element the new one goes after it, where it is drawn: the top of the body can be a container whose
+      // own CSS hides a new last child (a comparison board's grid), and a hidden element cannot be typed into.
+      const p = await pointOf(textSel)
       await page.keyboard.press('t')
       await page.mouse.click(p.x, p.y)
       await settle()
@@ -405,7 +425,8 @@ export async function check(options, { buildCanvas, serveCanvas } = {}) {
       must(mem(file) === respaced, 'the undo went through over an outside change to the same place')
       server.canvas.outside(file, original)
       await settle()
-      await page.waitForFunction(() => window.designCanvas.frames.every((f) => !f.el || f.doc), null, { timeout: 5000 })
+      // Every frame that is drawing its page has it again; a frame scrolled out of view holds no page until it comes back.
+      await page.waitForFunction(() => window.designCanvas.frames.every((f) => !f.el || f.doc || !f.el.querySelector('iframe')), null, { timeout: 5000 })
       return 'kept elsewhere, refused on the same place'
     })
 
@@ -449,7 +470,11 @@ export async function check(options, { buildCanvas, serveCanvas } = {}) {
     })
 
     await step('Comment from the floating toolbar, on the selection', async () => {
-      await pick(textSel, { alt: true })
+      // The last step's thread can still be open over the text this one picks, as the note step knows.
+      await page.keyboard.press('Escape')
+      await page.keyboard.press('Escape')
+      // Clear of the last step's pin, which it left at the element's bottom-left corner.
+      await pick(textSel, { alt: true, dx: 0.9, dy: 0.1 })
       await page.click('#float [title="Comment on it"]')
       await wait(200)
       await page.fill('#thread textarea', 'From the toolbar')
@@ -463,7 +488,18 @@ export async function check(options, { buildCanvas, serveCanvas } = {}) {
     await step('Sticky note: drawn, retyped, read back, deleted', async () => {
       await page.keyboard.press('Escape')
       await page.keyboard.press('Escape')
-      await page.evaluate(() => { const dc = window.designCanvas; dc.view.x += 0; dc.view.y = 900 - Math.max(...dc.frames.map((f) => (f.y + f.H) * dc.view.z)) - 400; dc.apply() })
+      // Below everything on the board, as the whiteboard step does: a group's outline can run lower than its last
+      // frame, and a click inside it lands on the group rather than on empty board.
+      await page.evaluate(() => {
+        const dc = window.designCanvas
+        dc.view.y = 900 - Math.max(...dc.frames.map((f) => (f.y + f.H) * dc.view.z)) - 400
+        dc.apply()
+        const low = Math.max(...[...document.querySelectorAll('#world *')].filter((e) => !e.closest('svg')).map((e) => e.getBoundingClientRect()).filter((r) => r.width && r.height).map((r) => r.bottom))
+        if (low > 500) { dc.view.y -= low - 500; dc.apply() }
+      })
+      // The move settles before the tool is chosen, as a person's would: a click while frames are still being
+      // dropped from a big board lands before the note tool is ready.
+      await wait(400)
       await page.keyboard.press('n')
       await page.mouse.click(300, 700)
       await wait(500)
@@ -481,7 +517,14 @@ export async function check(options, { buildCanvas, serveCanvas } = {}) {
     })
 
     await step('Whiteboard: a section, labeled boxes, an arrow that follows, a drag box asked about and deleted', async () => {
-      await page.evaluate(() => { const dc = window.designCanvas; dc.view.y = 900 - Math.max(...dc.frames.map((f) => (f.y + f.H) * dc.view.z)) - 400; dc.apply() })
+      // Below everything on the board, not only the frames: a group's heading or badge can sit lower than its last frame.
+      await page.evaluate(() => {
+        const dc = window.designCanvas
+        dc.view.y = 900 - Math.max(...dc.frames.map((f) => (f.y + f.H) * dc.view.z)) - 400
+        dc.apply()
+        const low = Math.max(...[...document.querySelectorAll('#world *')].filter((e) => !e.closest('svg')).map((e) => e.getBoundingClientRect()).filter((r) => r.width && r.height).map((r) => r.bottom))
+        if (low > 500) { dc.view.y -= low - 500; dc.apply() }
+      })
       const dragOn = async (a, b) => {
         await page.mouse.move(a[0], a[1])
         await page.mouse.down()
@@ -716,6 +759,18 @@ export async function check(options, { buildCanvas, serveCanvas } = {}) {
       await step('From disk: a comment is written into canvas.html, and undo gives the file back', async () => {
         await p2.keyboard.press('Escape')
         await p2.keyboard.press('Escape')
+        // Both clicks land inside a screen: the board is moved so the target frame's middle is under them, since a
+        // click on a frame's name label drags it instead (where one lies depends on the canvas).
+        await p2.evaluate((key) => {
+          const dc = window.designCanvas
+          // Nothing stays chosen from the last step: its handles would sit over the point the comment is left on.
+          dc.editor.select(null, [])
+          const r = dc.frames.find((x) => x.key === key).el.getBoundingClientRect()
+          dc.view.x += 730 - (r.left + r.width / 2)
+          dc.view.y += 465 - (r.top + Math.min(r.height / 2, 400))
+          dc.apply()
+        }, target.key)
+        await p2.waitForTimeout(150)
         await p2.keyboard.press('c')
         await p2.mouse.click(700, 450)
         await p2.waitForTimeout(300)
@@ -739,6 +794,10 @@ export async function check(options, { buildCanvas, serveCanvas } = {}) {
         p2answer = 'new board'
         await p2.keyboard.press('Escape')
         await p2.keyboard.press('a')
+        // The drag is made on empty board: the board is moved so every frame lies right of the screen, since
+        // a drag that starts on a frame's header moves the frame instead (where one lies depends on the canvas).
+        await p2.evaluate(() => { const dc = window.designCanvas; dc.view.x = 1600; dc.apply() })
+        await p2.waitForTimeout(150)
         await p2.mouse.move(200, 780)
         await p2.mouse.down()
         await p2.mouse.move(420, 860, { steps: 4 })

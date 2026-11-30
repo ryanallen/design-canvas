@@ -78,9 +78,17 @@ body.tool-text #viewport { cursor: text; }
   background: var(--panel-2); color: var(--ink-3); font-size: 40px;
 }
 .frame.picked { outline: calc(2px / var(--z, 1)) solid var(--accent); }
-/* A screen's right edge, to drag its width: a thin line shown under the pointer, a wider strip to catch it. */
-.frame-edge { position: absolute; width: calc(12px / var(--z, 1)); margin-left: calc(-6px / var(--z, 1)); cursor: ew-resize; z-index: 2; }
+/* The screens' own layer, over the sections and under the board objects. Each screen's z-index, set by its size,
+   draws a smaller screen over a bigger one it sits in. */
+#world > .frames { position: absolute; left: 0; top: 0; z-index: 0; }
+/* A screen's right edge, bottom edge and corner, to drag its size: a thin line shown under the pointer, a wider strip
+   to catch it. */
+.frame-edge { position: absolute; width: calc(12px / var(--z, 1)); margin-left: calc(-6px / var(--z, 1)); cursor: ew-resize; }
 .frame-edge::after { content: ''; position: absolute; top: 0; bottom: 0; left: 50%; width: calc(2px / var(--z, 1)); transform: translateX(-50%); background: var(--accent); opacity: 0; transition: opacity 0.12s; }
+.frame-edge.bottom { width: auto; height: calc(12px / var(--z, 1)); margin: calc(-6px / var(--z, 1)) 0 0; cursor: ns-resize; }
+.frame-edge.bottom::after { top: 50%; bottom: auto; left: 0; right: 0; width: auto; height: calc(2px / var(--z, 1)); transform: translateY(-50%); }
+.frame-edge.corner { width: calc(16px / var(--z, 1)); height: calc(16px / var(--z, 1)); margin: calc(-8px / var(--z, 1)) 0 0 calc(-8px / var(--z, 1)); cursor: nwse-resize; }
+.frame-edge.corner::after { inset: 25%; width: auto; transform: none; border-radius: 2px; }
 .frame-edge:hover::after, .frame-edge.dragging::after { opacity: 1; }
 body.playing .frame-edge { display: none; }
 

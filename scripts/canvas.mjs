@@ -47,7 +47,11 @@ const SERVED_TYPES = { '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'imag
 const here = path.dirname(fileURLToPath(import.meta.url))
 const WIDTH = 1440
 const MIN_H = 480
-const MAX_H = 4800
+const MIN_W = 240
+const MAX_W = 20000
+const MIN_SET_H = 40
+const MAX_SET_H = 100000
+const BASE_H = 1000
 const sha = (text) => crypto.createHash('sha1').update(text).digest('hex').slice(0, 16)
 const isCanvas = (f) => /^canvas(?:-[a-z0-9-]+)?\.html$/i.test(path.basename(f))
 
@@ -96,7 +100,18 @@ function metaOf(html) {
 function ownWidth(folder, file) {
   try {
     const n = Number(/<meta\s+name="canvas-width"\s+content="(\d+)"/i.exec(fs.readFileSync(path.join(folder, file), 'utf8'))?.[1])
-    return n >= 240 && n <= 3840 ? n : null
+    return n >= MIN_W && n <= MAX_W ? n : null
+  } catch {
+    return null
+  }
+}
+
+/** The least height a prototype asks to be drawn at, `<meta name="canvas-height" content="900">`, or null for BASE_H.
+    What it holds can make it taller. */
+function ownHeight(folder, file) {
+  try {
+    const n = Number(/<meta\s+name="canvas-height"\s+content="(\d+)"/i.exec(fs.readFileSync(path.join(folder, file), 'utf8'))?.[1])
+    return n >= MIN_SET_H && n <= MAX_SET_H ? n : null
   } catch {
     return null
   }
@@ -125,16 +140,27 @@ async function measure(folder, frames, warnings) {
         f.w = Math.min(WIDTH, Math.max(MIN_H, cut.w))
         await page.setViewportSize({ width: f.w, height: MIN_H })
         const tall = await page.evaluate(() => (document.scrollingElement || document.documentElement).scrollHeight)
-        f.h = Math.min(MAX_H, Math.max(MIN_H, Math.ceil(tall)))
+        f.h = Math.max(MIN_H, Math.ceil(tall))
         continue
       }
-      const hgt = await page.evaluate((hash) => {
+      // Drawn as big as the page, so nothing in it scrolls: as wide as what it holds and as tall, never under its own
+      // width and least height. Measured at that least height, so a short page is drawn short.
+      const floor = ownHeight(folder, f.file) ?? BASE_H
+      const sizeOf = () => page.evaluate((hash) => {
         const screen = hash && document.getElementById(hash)
         const doc = document.scrollingElement || document.documentElement
-        if (screen) return Math.max(screen.getBoundingClientRect().bottom + window.scrollY, doc.scrollHeight)
-        return doc.scrollHeight
+        const tall = screen ? Math.max(screen.getBoundingClientRect().bottom + window.scrollY, doc.scrollHeight) : doc.scrollHeight
+        return { w: doc.scrollWidth, h: tall }
       }, f.hash)
-      f.h = Math.min(MAX_H, Math.max(MIN_H, Math.ceil(hgt)))
+      await page.setViewportSize({ width: f.w ?? WIDTH, height: floor })
+      let size = await sizeOf()
+      if (size.w > (f.w ?? WIDTH)) {
+        f.dw = Math.ceil(size.w)
+        await page.setViewportSize({ width: f.dw, height: floor })
+        size = await sizeOf()
+        f.dw = Math.max(f.dw, Math.ceil(size.w))
+      } else delete f.dw
+      f.h = Math.max(floor, Math.ceil(size.h))
     } catch (err) {
       warnings.push(`${f.label} could not be measured (${err.message.split('\n')[0]}); drawn 1000 tall`)
       f.h = 1000
@@ -684,9 +710,11 @@ export function serveCanvas(built, { port = 4410, strictPort = false, quiet = fa
         const file = `${base}.html`
         if (isCanvas(file)) return json(res, 400, { error: `${file} is the name of a canvas` })
         if (fs.existsSync(path.join(folder, file)) || mem.has(file)) return json(res, 409, { error: `${file} is already in the folder` })
-        const w = Math.max(240, Math.min(3840, Math.round(Number(body.w) || WIDTH)))
+        const w = Math.max(MIN_W, Math.min(MAX_W, Math.round(Number(body.w) || WIDTH)))
+        // As tall as it was drawn: its least height, which what it comes to hold can still pass.
+        const tall = Math.max(MIN_SET_H, Math.min(MAX_SET_H, Math.round(Number(body.h) || 900)))
         const title = String(body.name).trim().slice(0, 120)
-        const html = `<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>${esc(title)}</title>\n${w === WIDTH ? '' : `<meta name="canvas-width" content="${w}">\n`}<style>\n  body { margin: 0; font-family: system-ui, sans-serif; }\n</style>\n</head>\n<body>\n<main style="min-height: ${Math.max(240, Math.round(Number(body.h) || 900))}px">\n</main>\n</body>\n</html>\n`
+        const html = `<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>${esc(title)}</title>\n${w === WIDTH ? '' : `<meta name="canvas-width" content="${w}">\n`}<meta name="canvas-height" content="${tall}">\n<style>\n  body { margin: 0; font-family: system-ui, sans-serif; }\n</style>\n</head>\n<body>\n<main>\n</main>\n</body>\n</html>\n`
         if (memory) return json(res, 409, { error: 'This canvas is held in memory, so it can\'t make new files.' })
         writeFileAtomic(path.join(folder, file), html)
         const event = makeBoardEvent({ op: 'move', key: file, x: Number(body.x) || 0, y: Number(body.y) || 0, page: body.page, name: body.by })
@@ -735,14 +763,14 @@ export function serveCanvas(built, { port = 4410, strictPort = false, quiet = fa
       if (url.pathname === '/api/png' && req.method === 'GET') {
         const file = url.searchParams.get('f') ?? ''
         if (!onCanvas(file)) return json(res, 404, { error: `${file} is not on this canvas` })
-        const w = Math.min(3840, Math.max(240, Math.round(Number(url.searchParams.get('w')) || WIDTH)))
+        const w = Math.min(MAX_W, Math.max(MIN_W, Math.round(Number(url.searchParams.get('w')) || WIDTH)))
         const cv = url.searchParams.get('cv')
         const hash = (url.searchParams.get('hash') ?? '').replace(/[^\w-]/g, '')
         let page
         try {
           shooter ??= launchChromium(folder).then((r) => r.browser)
           // As tall as its frame is drawn, so the whole screen comes out the size it is on the board.
-          const tall = Math.min(20000, Math.max(200, Math.round(Number(url.searchParams.get('h')) || 900)))
+          const tall = Math.min(MAX_SET_H, Math.max(200, Math.round(Number(url.searchParams.get('h')) || 900)))
           // Figma's export scale (0.5× to 4×, twice by default) and format: PNG, or JPG with no see-through parts.
           const scale = Math.min(4, Math.max(0.5, Number(url.searchParams.get('scale')) || 2))
           const type = url.searchParams.get('type') === 'jpeg' ? 'jpeg' : 'png'
@@ -806,7 +834,7 @@ export function serveCanvas(built, { port = 4410, strictPort = false, quiet = fa
       if (url.pathname === '/api/pdf' && req.method === 'GET') {
         const file = url.searchParams.get('f') ?? ''
         if (!onCanvas(file)) return json(res, 404, { error: `${file} is not on this canvas` })
-        const w = Math.min(3840, Math.max(240, Math.round(Number(url.searchParams.get('w')) || WIDTH)))
+        const w = Math.min(MAX_W, Math.max(MIN_W, Math.round(Number(url.searchParams.get('w')) || WIDTH)))
         const hash = (url.searchParams.get('hash') ?? '').replace(/[^\w-]/g, '')
         let page
         try {

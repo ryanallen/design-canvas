@@ -395,14 +395,16 @@
             return answer(409, { error: `${file} is already in the folder` })
           } catch {}
         }
-        const w = Math.max(240, Math.min(3840, Math.round(Number(body.w) || 1440)))
+        const w = Math.max(240, Math.min(20000, Math.round(Number(body.w) || 1440)))
+        // As tall as it was drawn: its least height, which what it comes to hold can still pass.
+        const tall = Math.max(40, Math.min(100000, Math.round(Number(body.h) || 900)))
         const title = String(body.name).trim().slice(0, 120).replace(/</g, '&lt;')
-        const html = `<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>${title}</title>\n${w === 1440 ? '' : `<meta name="canvas-width" content="${w}">\n`}<style>\n  body { margin: 0; font-family: system-ui, sans-serif; }\n</style>\n</head>\n<body>\n<main style="min-height: ${Math.max(240, Math.round(Number(body.h) || 900))}px">\n</main>\n</body>\n</html>\n`
+        const html = `<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>${title}</title>\n${w === 1440 ? '' : `<meta name="canvas-width" content="${w}">\n`}<meta name="canvas-height" content="${tall}">\n<style>\n  body { margin: 0; font-family: system-ui, sans-serif; }\n</style>\n</head>\n<body>\n<main>\n</main>\n</body>\n</html>\n`
         raw.set(file, html)
         await write(file, html)
         data.files[file] = await served(file)
         data.meta[file] = { levers: [], fluid: false, play: false }
-        ;(data.loose ??= []).push({ file, hash: '', label: base, w, h: Math.max(480, Math.round(Number(body.h) || 900)) })
+        ;(data.loose ??= []).push({ file, hash: '', label: base, w, h: tall })
         const event = makeBoardEvent({ op: 'move', key: file, x: Number(body.x) || 0, y: Number(body.y) || 0, page: body.page, name: body.by })
         lines.push(lineOf(event, 'board'))
         await writeCanvas([file])

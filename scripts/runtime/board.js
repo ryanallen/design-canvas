@@ -227,8 +227,17 @@
   const SUB_GAP_Y = 340
   const GROUP_GAP = 360
   const SECTION_GAP = 1400
-  const MIN_H = 480
-  const MAX_H = 4800
+  // A screen's width runs from MIN_W to MAX_W; its height is never under its own canvas-height (BASE_H without one),
+  // and grows to hold all it has, so nothing in a screen scrolls.
+  const MIN_W = 240
+  const MAX_W = 20000
+  const MIN_SET_H = 40
+  const MAX_SET_H = 100000
+  const BASE_H = 1000
+  const ownHeight = (doc) => {
+    const n = Number(doc?.head?.querySelector('meta[name="canvas-height"]')?.getAttribute('content'))
+    return n >= MIN_SET_H && n <= MAX_SET_H ? n : null
+  }
 
   const pages = () => {
     const list = data.pages.map((p) => ({ id: p.id, title: p.title, sections: p.sections }))
@@ -245,6 +254,7 @@
   const allFrames = new Map()
   let boxes = []
   const heights = {}
+  const wides = {}
   const frameKey = (f) => f.file + (f.hash ? `#${f.hash}` : '') + (f.crop ? `@${f.crop}` : '')
 
   /** Every frame of every page placed: the layout first, then whatever was moved by hand. */
@@ -260,8 +270,11 @@
       f._key = key
       seen.add(key)
       const frame = allFrames.get(key) ?? { ...f, key }
-      const hgt = heights[key] ?? f.h ?? 1000
-      Object.assign(frame, { page, section, x, y, s, h: hgt, w: f.w ?? 1440, W: Math.round((f.w ?? 1440) * s), H: Math.round(hgt * s), meta: data.meta?.[f.file] ?? {} })
+      const hgt = heights[key] ?? f.h ?? BASE_H
+      // w is the screen's own width; dw, the width it is drawn at, wider when what it holds is wider.
+      const w = f.w ?? 1440
+      const dw = Math.max(w, wides[key] ?? f.dw ?? 0)
+      Object.assign(frame, { page, section, x, y, s, h: hgt, w, dw, W: Math.round(dw * s), H: Math.round(hgt * s), meta: data.meta?.[f.file] ?? {} })
       allFrames.set(key, frame)
       return frame
     }
@@ -352,6 +365,9 @@
   const itemLayer = h('div', { class: 'items' })
   // Sections sit under the frames, so a prototype inside one is still clicked as a prototype.
   const sectionLayer = h('div', { class: 'items sections' })
+  // Screens, over the sections and under the board objects. In it a smaller screen is drawn over a bigger one, so a
+  // screen dropped into a bigger one sits in it as a Figma frame in a frame.
+  const frameLayer = h('div', { class: 'frames' })
   const pinLayer = h('div', { class: 'pins' })
   // Flows, as Figma's prototype connections: an arrow from each link in a screen to the screen it opens.
   const flowLayer = s('svg', { class: 'flows', overflow: 'visible' },
@@ -396,16 +412,17 @@
     for (const f of allFrames.values()) {
       f.el?.remove()
       f.labelEl?.remove()
-      f.edgeEl?.remove()
+      for (const g of f.grips ?? []) g.remove()
       // Its document goes with its iframe: one kept would be read as the screen (its version sent with an edit, its
       // elements measured) after the file had changed, and its window is gone.
-      f.el = f.labelEl = f.iframe = f.doc = null
+      f.el = f.labelEl = f.iframe = f.doc = f.grips = null
       f.loaded = false
     }
     world.replaceChildren()
+    frameLayer.replaceChildren()
     sectionEls = []
     drawGroups()
-    world.append(sectionLayer)
+    world.append(sectionLayer, frameLayer)
     for (const f of frames()) drawFrame(f)
     world.append(itemLayer, flowLayer, pinLayer)
     renderItems()
@@ -457,21 +474,27 @@
       m.play ? h('button', { type: 'button', class: 'play', title: 'Play it: click through it at full size', onclick: (e) => { e.stopPropagation(); openPlay(f) } }, '▷', h('span', { class: 'word' }, ' PLAY')) : null,
     )
     f.labelEl.addEventListener('pointerdown', (e) => startFrameDrag(e, f))
-    // Its right edge, dragged as a Figma frame's: the screen is shown at the width as it goes, and written on release.
-    f.edgeEl = serve && !f.crop ? h('div', { class: 'frame-edge', title: 'Drag to change its width' }) : null
-    f.edgeEl?.addEventListener('pointerdown', (e) => startEdgeDrag(e, f))
+    // Its right edge, bottom edge and bottom right corner, dragged as a Figma frame's: the screen is shown at the size
+    // as it goes, and the size is written on release.
+    f.grips = serve && !f.crop
+      ? [['x', 'frame-edge', 'Drag to change its width'], ['y', 'frame-edge bottom', 'Drag to change its height'], ['xy', 'frame-edge corner', 'Drag to change its size']].map(([ax, cls, title]) => {
+          const g = h('div', { class: cls, title, 'data-ax': ax })
+          g.addEventListener('pointerdown', (e) => startEdgeDrag(e, f, ax))
+          return g
+        })
+      : []
     drawLock(f)
     positionFrame(f)
-    world.append(f.el, f.labelEl, ...(f.edgeEl ? [f.edgeEl] : []))
+    frameLayer.append(f.el, f.labelEl, ...f.grips)
   }
   function widthMenu(anchor, f) {
     openMenu(anchor, [
       { note: 'Width on the board' },
       ...ARTBOARD_SIZES.map(([n, w]) => ({ label: `${n} · ${w}${f.w === w ? '  ✓' : ''}`, run: () => setFrameWidth(f, w) })),
       { label: 'Custom…', run: async () => {
-        const v = Math.round(Number(await question('Width in pixels, 240 to 3840:', String(f.w))))
-        if (v >= 240 && v <= 3840) setFrameWidth(f, v)
-        else if (v) hint('A width from 240 to 3840', 2000)
+        const v = Math.round(Number(await question(`Width in pixels, ${MIN_W} to ${MAX_W}:`, String(f.w))))
+        if (v >= MIN_W && v <= MAX_W) setFrameWidth(f, v)
+        else if (v) hint(`A width from ${MIN_W} to ${MAX_W}`, 2000)
       } },
     ])
   }
@@ -532,24 +555,44 @@
     call('onView')
     call('onScheme', f)
   }
-  async function setFrameWidth(f, w) {
-    if (!f.doc || w === f.w) return
+  /** One `<meta name="…">` of a prototype set to `value` in one edit, or taken out when `value` is `plain`. The file as
+      it is now when it worked, else null. Read from the screen, or from the file while the screen loads again. */
+  async function writeFrameMeta(f, name, value, plain, what) {
+    const doc = f.doc ?? (data.files[f.file] ? new DOMParser().parseFromString(data.files[f.file], 'text/html') : null)
+    if (!doc) return null
     const cvOf = (el) => (el?.hasAttribute('data-cv') ? Number(el.getAttribute('data-cv')) : null)
-    const tag = f.doc.head?.querySelector('meta[name="canvas-width"]')
+    const tag = doc.head?.querySelector(`meta[name="${name}"]`)
     const edit = tag
-      ? w === 1440 ? { op: 'delete', cv: cvOf(tag) } : { op: 'attr', cv: cvOf(tag), name: 'content', value: String(w) }
-      : { op: 'insert', cv: cvOf(f.doc.head), where: 'inside', html: `<meta name="canvas-width" content="${w}">` }
-    if (edit.cv == null) return hint('This prototype has no <head> to hold its width', 2500)
+      ? value === plain ? { op: 'delete', cv: cvOf(tag) } : { op: 'attr', cv: cvOf(tag), name: 'content', value: String(value) }
+      : value === plain ? null : { op: 'insert', cv: cvOf(doc.head), where: 'inside', html: `<meta name="${name}" content="${value}">` }
+    if (!edit) return null
+    if (edit.cv == null) return hint(`This prototype has no <head> to hold its ${what}`, 2500), null
     try {
       const res = await fetch('/api/edit', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ file: f.file, edit, name: me || 'someone' }) })
       const body = await res.json().catch(() => ({}))
-      if (!res.ok) throw new Error(body.error || `Changing the width failed (${res.status})`)
+      if (!res.ok) throw new Error(body.error || `Changing the ${what} failed (${res.status})`)
       noteFileEdit()
-      applyWidth(f.file, w)
-      reloadFile(f.file, body.html)
+      return body.html
     } catch (err) {
       hint(err.message, 3000)
+      return null
     }
+  }
+  async function setFrameWidth(f, w) {
+    if (w === f.w) return
+    const html = await writeFrameMeta(f, 'canvas-width', w, 1440, 'width')
+    if (html == null) return
+    applyWidth(f.file, w)
+    reloadFile(f.file, html)
+  }
+  /** A prototype's least height on the board is its `<meta name="canvas-height">`: the screen is drawn that tall, or
+      taller when what it holds is taller. Every frame of the file is measured again when it loads. */
+  async function setFrameHeight(f, hgt) {
+    hgt = Math.max(MIN_SET_H, Math.min(MAX_SET_H, Math.round(hgt)))
+    const html = await writeFrameMeta(f, 'canvas-height', hgt, null, 'height')
+    if (html == null) return
+    for (const fr of allFrames.values()) if (fr.file === f.file && !fr.crop) delete heights[fr.key]
+    reloadFile(f.file, html)
   }
   /** Every layout entry and frame of a file takes width `w`; heights are measured again when they load. */
   function applyWidth(file, w) {
@@ -563,22 +606,57 @@
     walk(data.loose)
     for (const fr of allFrames.values()) if (fr.file === file && !fr.crop) {
       delete heights[fr.key]
+      delete wides[fr.key]
+      delete fr.dw
       const b = fr.labelEl?.querySelector('.width')
       if (b) b.textContent = String(w)
     }
     relayout()
   }
+  /** A screen's box, its label and its grips at a board size: a smaller screen drawn over a bigger one. */
+  function placeFrameBox(f, W, H) {
+    const z = 2 * (100000000 - Math.min(99999999, Math.round((W * H) / 256)))
+    Object.assign(f.el.style, { left: `${f.x}px`, top: `${f.y}px`, width: `${W}px`, height: `${H}px`, zIndex: z })
+    Object.assign(f.labelEl.style, { left: `${f.x}px`, top: `${f.y}px`, zIndex: z + 1 })
+    f.labelEl.style.setProperty('--w', `${W}px`)
+    for (const g of f.grips ?? []) {
+      const ax = g.dataset.ax
+      Object.assign(g.style, ax === 'x' ? { left: `${f.x + W}px`, top: `${f.y}px`, height: `${H}px` }
+        : ax === 'y' ? { left: `${f.x}px`, top: `${f.y + H}px`, width: `${W}px` }
+        : { left: `${f.x + W}px`, top: `${f.y + H}px` })
+      g.style.zIndex = z + 1
+    }
+  }
   function positionFrame(f) {
     if (!f.el) return
-    Object.assign(f.el.style, { left: `${f.x}px`, top: `${f.y}px`, width: `${f.W}px`, height: `${f.H}px` })
-    Object.assign(f.labelEl.style, { left: `${f.x}px`, top: `${f.y}px` })
-    if (f.edgeEl) Object.assign(f.edgeEl.style, { left: `${f.x + f.W}px`, top: `${f.y}px`, height: `${f.H}px` })
-    f.labelEl.style.setProperty('--w', `${f.W}px`)
+    placeFrameBox(f, f.W, f.H)
     if (f.iframe) {
-      f.iframe.style.width = `${f.w}px`
+      f.iframe.style.width = `${f.dw ?? f.w}px`
       f.iframe.style.height = `${f.h}px`
       f.iframe.style.transform = f.s !== 1 ? `scale(${f.s})` : ''
     }
+  }
+  /** The screen made as big as its page, so nothing in it scrolls: as wide as what it holds (never under its own width)
+      and as tall (never under its canvas-height, else BASE_H). Measured at that least size, so it shrinks too. */
+  function fitFrame(f) {
+    const d = f.doc?.documentElement
+    if (!d || !f.iframe || f.crop) return
+    const st = f.iframe.style
+    const floor = ownHeight(f.doc) ?? BASE_H
+    st.width = `${f.w}px`
+    if (!f.hash) st.height = `${floor}px`
+    let wide = Math.max(f.w, Math.ceil(d.scrollWidth))
+    if (wide !== f.w) {
+      st.width = `${wide}px`
+      wide = Math.max(wide, Math.ceil(d.scrollWidth))
+    }
+    // A screen of a walkable prototype keeps the height measured to its own section.
+    const tall = f.hash ? f.h : Math.max(floor, Math.ceil(d.scrollHeight))
+    if (wide !== (f.dw ?? f.w) || Math.abs(tall - f.h) > 1) {
+      wides[f.key] = wide
+      heights[f.key] = tall
+      relayout()
+    } else positionFrame(f)
   }
   const extent = () => {
     const fs = frames()
@@ -771,16 +849,13 @@
       // The file's own width, changed here, by an undo or by an agent, is the width the frame is drawn at.
       if (serve && !f.crop && f.doc?.head) {
         const own = Number(f.doc.head.querySelector('meta[name="canvas-width"]')?.getAttribute('content')) || 1440
-        if (own >= 240 && own <= 3840 && own !== f.w) applyWidth(f.file, own)
+        if (own >= MIN_W && own <= MAX_W && own !== f.w) applyWidth(f.file, own)
       }
-      // An edit that makes the page taller or shorter makes the frame follow.
-      if (serve && !f.crop && f.doc?.documentElement) {
-        const tall = Math.min(MAX_H, Math.max(MIN_H, Math.ceil(f.doc.documentElement.scrollHeight)))
-        if (Math.abs(tall - f.h) > 4 && !f.hash) {
-          heights[f.key] = tall
-          relayout()
-        }
-      }
+      // The frame holds all of its page, however wide or tall, and follows an edit that changes that; again once its
+      // fonts are in, which can change the size of its words.
+      fitFrame(f)
+      const doc = f.doc
+      doc?.fonts?.ready.then(() => { if (f.doc === doc) fitFrame(f) })
       applyScheme(f)
       applyOutlines(f)
       call('onFrameLoad', f)
@@ -847,11 +922,12 @@
   const toScreen = (wx, wy) => ({ x: wx * view.z + view.x, y: wy * view.z + view.y })
   const frameAt = (sx, sy) => {
     const p = toWorld(sx, sy)
-    const fs = frames()
-    for (let i = fs.length - 1; i >= 0; i--) {
-      const f = fs[i]
-      if (p.x >= f.x && p.x <= f.x + f.W && p.y >= f.y && p.y <= f.y + f.H) return f
+    // The one drawn on top: the smallest under the point, as a screen inside a bigger one is drawn over it.
+    let best = null
+    for (const f of frames()) {
+      if (p.x >= f.x && p.x <= f.x + f.W && p.y >= f.y && p.y <= f.y + f.H && (!best || f.W * f.H <= best.W * best.H)) best = f
     }
+    if (best) return best
     return null
   }
 
@@ -1361,7 +1437,12 @@
     }
     // A group of screens alone moves together.
     const list = (gid ? groupFrames(gid).map((k) => allFrames.get(k)) : [f]).filter(Boolean)
+    // What sits wholly inside a screen moves with it, as in a Figma frame: screens and board objects alike.
+    const { frames: inFrames, items: inItems } = heldBy(list.filter((x) => !isLocked(x.key)))
+    list.push(...inFrames.map((k) => allFrames.get(k)).filter(Boolean))
+    const carried = inItems.map((id) => board.items.find((i) => i.id === id)).filter(Boolean)
     const starts = new Map(list.map((x) => [x.key, { x: x.x, y: x.y }]))
+    const itemStarts = new Map(carried.map((it) => [it.id, { x: it.x, y: it.y }]))
     drag = {
       kind: 'frame', id: e.pointerId, sx: e.clientX, sy: e.clientY, moved: false,
       move: (ev, dx, dy) => {
@@ -1373,6 +1454,11 @@
           x.y = Math.round(starts.get(x.key).y + dy)
           positionFrame(x)
         }
+        for (const it of carried) {
+          it.x = Math.round(itemStarts.get(it.id).x + dx)
+          it.y = Math.round(itemStarts.get(it.id).y + dy)
+        }
+        if (carried.length) placeStamps(board)
         renderItems()
         renderPins()
         call('onView')
@@ -1381,7 +1467,10 @@
         if (!moved) return call('onFramePick', f)
         if (isLocked(f.key)) return hint(LOCKED, 2000)
         try {
-          await sendAll(list.filter((x) => !isLocked(x.key)).map((x) => ({ op: 'move', key: x.key, x: x.x, y: x.y, page: pageId })))
+          await sendAll([
+            ...list.filter((x) => !isLocked(x.key)).map((x) => ({ op: 'move', key: x.key, x: x.x, y: x.y, page: pageId })),
+            ...carried.map((it) => ({ op: 'item', id: it.id, x: it.x, y: it.y })),
+          ])
         } catch (err) {
           hint(err.message, 3000)
           takeBoardAgain()
@@ -1391,36 +1480,65 @@
     viewport.setPointerCapture(e.pointerId)
   }
 
-  /** A screen's right edge dragged: its prototype laid out at each width on the way (snapping to the preset widths
-      within 12 px, Ctrl held to not snap), and the width written once, as the width menu writes it, on release. */
-  function startEdgeDrag(e, f) {
+  /** The screens and board objects wholly inside any of these screens, leaving out the screens themselves, locked
+      ones, and lines that hold on to something (they follow it). */
+  function heldBy(outer) {
+    const own = new Set(outer.map((x) => x.key))
+    const fr = new Set()
+    const its = new Set()
+    for (const x of outer) {
+      const got = inside({ x: x.x, y: x.y, w: x.W, h: x.H })
+      for (const k of got.frames) if (!own.has(k) && !isLocked(k)) fr.add(k)
+      for (const id of got.items) {
+        const it = board.items.find((i) => i.id === id)
+        if (it && !it.from && !it.to && !isLocked(id)) its.add(id)
+      }
+    }
+    return { frames: [...fr], items: [...its] }
+  }
+
+  /** A screen's right edge, bottom edge or corner dragged: its prototype laid out at each size on the way (the width
+      snapping to the preset widths within 12 px, Ctrl held to not snap), and the size written once on release: the
+      width as the width menu writes it, the height as the screen's least height. What it holds can still make it bigger. */
+  function startEdgeDrag(e, f, ax = 'x') {
     if (e.button !== 0 || !serve || !f.iframe || tool !== 'select') return
     e.stopPropagation()
     if (isLocked(f.key)) return hint(LOCKED, 2000)
     const w0 = f.w
+    const h0 = f.h
+    const dw0 = f.dw ?? f.w
     let w = w0
+    let hgt = h0
     const btn = f.labelEl?.querySelector('.width')
-    const show = (n) => {
+    const grip = e.currentTarget
+    const show = (n, m) => {
       f.iframe.style.width = `${n}px`
-      Object.assign(f.el.style, { width: `${n * f.s}px` })
-      f.edgeEl.style.left = `${f.x + n * f.s}px`
-      f.labelEl.style.setProperty('--w', `${n * f.s}px`)
+      f.iframe.style.height = `${m}px`
+      placeFrameBox(f, n * f.s, m * f.s)
       if (btn) btn.textContent = String(n)
     }
-    f.edgeEl.classList.add('dragging')
+    grip.classList.add('dragging')
     drag = {
       kind: 'edge', id: e.pointerId, sx: e.clientX, sy: e.clientY, moved: false,
-      move: (ev, dx) => {
-        w = Math.max(240, Math.min(3840, Math.round(w0 + dx / f.s)))
-        const near = ev.ctrlKey || ev.metaKey ? null : ARTBOARD_SIZES.find(([, pw]) => Math.abs(pw - w) <= 12)
-        if (near) w = near[1]
-        show(w)
-        hint(`${near ? `${near[0]} · ` : ''}${w}`, 800)
+      move: (ev, dx, dy) => {
+        let near = null
+        if (ax !== 'y') {
+          w = Math.max(MIN_W, Math.min(MAX_W, Math.round(dw0 + dx / f.s)))
+          near = ev.ctrlKey || ev.metaKey ? null : ARTBOARD_SIZES.find(([, pw]) => Math.abs(pw - w) <= 12)
+          if (near) w = near[1]
+        }
+        if (ax !== 'x') hgt = Math.max(MIN_SET_H, Math.min(MAX_SET_H, Math.round(h0 + dy / f.s)))
+        show(ax === 'y' ? dw0 : w, hgt)
+        hint(`${near ? `${near[0]} · ` : ''}${ax === 'y' ? '' : w}${ax === 'xy' ? ' × ' : ''}${ax === 'x' ? '' : hgt}`, 800)
       },
-      end: (_, moved) => {
-        f.edgeEl.classList.remove('dragging')
-        if (!moved || w === w0) return show(w0)
-        setFrameWidth(f, w).then(() => { if (f.w !== w) show(f.w) })
+      end: async (_, moved) => {
+        grip.classList.remove('dragging')
+        const wide = ax !== 'y' && w !== w0
+        const tall = ax !== 'x' && hgt !== h0
+        if (!moved || (!wide && !tall)) return positionFrame(f)
+        if (wide) await setFrameWidth(f, w)
+        if (tall) await setFrameHeight(f, hgt)
+        positionFrame(f)
       },
     }
     viewport.setPointerCapture(e.pointerId)
@@ -2159,6 +2277,15 @@
         if (more.length) moves.push({ members: more, dx: m.dx, dy: m.dy })
         for (const k of got.frames.filter((x) => !taken.has(x) && taken.add(x))) moves.push({ members: [], frame: k, dx: m.dx, dy: m.dy })
       }
+    }
+    // So does a screen: what is wholly inside it goes with it.
+    for (const m of [...moves]) {
+      const f = m.frame && (m.dx || m.dy) ? allFrames.get(m.frame) : null
+      if (!f || isLocked(f.key)) continue
+      const got = heldBy([f])
+      const more = got.items.filter((x) => !taken.has(x) && taken.add(x))
+      if (more.length) moves.push({ members: more, dx: m.dx, dy: m.dy })
+      for (const k of got.frames.filter((x) => !taken.has(x) && taken.add(x))) moves.push({ members: [], frame: k, dx: m.dx, dy: m.dy })
     }
     const sends = []
     for (const { members, frame, dx, dy } of moves) {
@@ -6169,7 +6296,7 @@
     get pages() { return pages() },
     get threads() { return threads },
     overlay, viewport, world,
-    toWorld, toScreen, frameAt, shootBoard, findFrame, showFrame, docFor, plainFile, reloadFile, reloadSheet, duplicateScreens, setFrameWidth, schemeOf, setScheme, ARTBOARD_SIZES, relayout, downloadFile,
+    toWorld, toScreen, frameAt, shootBoard, findFrame, showFrame, docFor, plainFile, reloadFile, reloadSheet, duplicateScreens, setFrameWidth, setFrameHeight, schemeOf, setScheme, ARTBOARD_SIZES, relayout, downloadFile,
     setTool, openPanel, setPanel, currentTab, nudgeScreen, openMenu, closeMenu, question, sure, openPlay, goPage, moveFrameToPage,
     startComment, commentOn, openAsk, renderPins, pickItem, chooseItems, apply, sendBoard, showEmpty,
     setName: (n) => setName(n),

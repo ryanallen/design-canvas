@@ -904,16 +904,21 @@
       limitsOf(dim).set || limitsOpen.has(dim) ? limitRow(dim) : null,
     ]
     // The whole screen selected: its width is the screen's own (its canvas-width), as a Figma frame's is; its height
-    // is measured from what it holds.
+    // is the least height set (its canvas-height), and the screen grows past both to hold all it has.
     const screen = el.localName === 'body' ? ed.sel.frame : null
     const setScreenWidth = (v) => {
       const w = Math.round(Number(String(v).replace(/px$/, '')))
-      if (w >= 240 && w <= 3840) dc.setFrameWidth(screen, w)
-      else dc.hint('A width from 240 to 3840', 2000)
+      if (w >= 240 && w <= 20000) dc.setFrameWidth(screen, w)
+      else dc.hint('A width from 240 to 20000', 2000)
+    }
+    const setScreenHeight = (v) => {
+      const n = Math.round(Number(String(v).replace(/px$/, '')))
+      if (n >= 40 && n <= 100000) dc.setFrameHeight(screen, n)
+      else dc.hint('A height from 40 to 100000', 2000)
     }
     if (screen) host.append(section('Screen', [],
       field('Width', input(String(screen.w), setScreenWidth, { class: 'n' }), seg(dc.ARTBOARD_SIZES.map(([name, w]) => [w, String(w), name]), screen.w, setScreenWidth)),
-      field('Height', h('span', { class: 'val' }, `${Math.round(screen.h)} · from what it holds`)),
+      field('Height', input(String(Math.round(screen.h)), setScreenHeight, { class: 'n', title: 'Taller if what it holds is taller' })),
       // Figma's variable modes, for a screen with light and dark styles: seen in either, here alone; the file unchanged.
       field('Mode', seg([['auto', 'Auto', 'As this computer is set'], ['light', 'Light'], ['dark', 'Dark']], dc.schemeOf(screen), (v) => dc.setScheme(screen, v)))))
     // Figma's rotation and flips: the CSS rotate and scale properties, apart from any transform the element has, so

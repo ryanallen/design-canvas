@@ -180,12 +180,12 @@
     if (changed.length) {
       const a = text.indexOf(OPEN) + OPEN.length
       const b = text.indexOf('</script>', a)
-      const payload = JSON.parse(text.slice(a, b))
+      const payload = parsePayload(text.slice(a, b))
       for (const file of changed) payload.files[file] = play ? raw.get(file) : await inline(raw.get(file))
       payload.assets = data.assets
       payload.meta = data.meta
       payload.loose = data.loose
-      const json = JSON.stringify(payload).replace(/</g, '\\u003c').replace(/>/g, '\\u003e')
+      const json = payloadJson(payload)
       text = text.slice(0, a) + json + text.slice(b)
     }
     text = text.replace(LINE, '')

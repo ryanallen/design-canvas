@@ -11,6 +11,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { applyEdit, parse } from './lib/html.mjs'
 import { launchBrowser } from './lib/browser.mjs'
+import { parsePayload } from './lib/events.mjs'
 
 const sha = (t) => crypto.createHash('sha1').update(t).digest('hex')
 
@@ -51,7 +52,7 @@ export async function check(options, { buildCanvas, serveCanvas } = {}) {
   let measure = options.measure
   if (!layout && fs.existsSync(real)) {
     const json = /<script type="application\/json" id="rc-data">([\s\S]*?)<\/script>/.exec(fs.readFileSync(real, 'utf8'))?.[1]
-    const data = json ? JSON.parse(json) : null
+    const data = json ? parsePayload(json) : null
     if (data?.pages) {
       layout = { title: data.title, pages: data.pages }
       measure = false

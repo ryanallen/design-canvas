@@ -29,6 +29,23 @@
 // This file is inlined into the page and used by the server, so it has no imports.
 
 export const CANVAS_MARK = 'review-canvas'
+
+/** The canvas's data block holds every prototype as a JSON string, and a string many megabytes long
+ * breaks tools that read a page's scripts with a regular expression: a site's search index ran out of
+ * stack on one 9 MB prototype. So a string longer than PAYLOAD_PIECE is written as its pieces,
+ * `{"$join": [...]}`, and read back whole. A block written before this, with plain strings, reads the same. */
+export const PAYLOAD_PIECE = 32768
+export function payloadJson(payload) {
+  return JSON.stringify(payload, (key, value) => {
+    if (typeof value !== 'string' || value.length <= PAYLOAD_PIECE) return value
+    const pieces = []
+    for (let i = 0; i < value.length; i += PAYLOAD_PIECE) pieces.push(value.slice(i, i + PAYLOAD_PIECE))
+    return { $join: pieces }
+  }).replace(/</g, '\\u003c').replace(/>/g, '\\u003e')
+}
+export function parsePayload(text) {
+  return JSON.parse(text, (key, value) => (value && typeof value === 'object' && Array.isArray(value.$join) && Object.keys(value).length === 1 ? value.$join.join('') : value))
+}
 export const EVENT_PREFIX = 'comment '
 export const LIMITS = { name: 80, text: 4000, frame: 240, events: 5000 }
 const OPS = ['add', 'reply', 'resolve', 'delete', 'agent', 'edit', 'react', 'place']

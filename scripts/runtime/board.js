@@ -8,7 +8,7 @@
   // What the page looked like as built, before anything here touched it: what Download gives
   // when the canvas was opened from disk. The lines after this script are added once parsed.
   let asBuilt = `<!doctype html>\n${document.documentElement.outerHTML}`
-  const data = JSON.parse(document.getElementById('rc-data').textContent)
+  const data = parsePayload(document.getElementById('rc-data').textContent)
   const web = location.protocol === 'http:' || location.protocol === 'https:'
   let serve = !!data.serve && web
   // This tab's own id, sent with every /api/ call to this site, so the server's Ctrl+Z takes back this person's

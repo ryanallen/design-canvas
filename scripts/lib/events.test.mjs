@@ -2,7 +2,7 @@
 // node --test "scripts/lib/*.test.mjs"
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { eventLine, foldBoard, foldEvents, insertEvent, makeBoardEvent, makeEvent, parseEvents, parseLines, storedLines } from './events.mjs'
+import { PAYLOAD_PIECE, eventLine, foldBoard, foldEvents, insertEvent, makeBoardEvent, makeEvent, parseEvents, parseLines, parsePayload, payloadJson, storedLines } from './events.mjs'
 
 const now = new Date('2026-11-14T10:00:00.000Z')
 let n = 0
@@ -350,4 +350,14 @@ test("a table keeps its cells, rows of words of one length, as FigJam's table", 
   assert.throws(() => board({ op: 'item', kind: 'table', x: 0, y: 0, cells: [['a', 'b'], ['c']] }), /cells must be rows/)
   assert.throws(() => board({ op: 'item', kind: 'table', x: 0, y: 0, cells: 'a' }), /cells must be rows/)
   assert.throws(() => board({ op: 'item', kind: 'table', x: 0, y: 0, cells: Array.from({ length: 51 }, () => ['x']) }), /cells must be rows/)
+})
+
+test('a long prototype is written in pieces no tool has to read whole, and reads back the same', () => {
+  const big = '<p>caf\u00e9 \ud83d\ude00 "quoted" \\ back</p>'.repeat(PAYLOAD_PIECE)
+  const payload = { title: 'T', files: { 'a.html': big, 'b.html': 'short' }, pages: [] }
+  const json = payloadJson(payload)
+  assert.ok(!json.includes('<'))
+  for (const m of json.matchAll(/"((?:[^"\\]|\\.)*)"/g)) assert.ok(m[1].length <= PAYLOAD_PIECE * 6)
+  assert.deepEqual(parsePayload(json), payload)
+  assert.deepEqual(parsePayload(JSON.stringify(payload)), payload)
 })

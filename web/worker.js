@@ -2,13 +2,13 @@ import { createMcpHandler, McpServer } from '@modelcontextprotocol/server'
 import * as z from 'zod/v4'
 import sanitizeHtml from 'sanitize-html'
 import template from '../play/index.html'
-import { makeBoardEvent, makeEvent } from '../scripts/lib/events.mjs'
+import { makeBoardEvent, makeEvent, parsePayload, payloadJson } from '../scripts/lib/events.mjs'
 
 const MARK = '<script type="application/json" id="rc-data">'
 const start = template.indexOf(MARK) + MARK.length
 const end = template.indexOf('</script>', start)
 if (start < MARK.length || end < 0) throw new Error('The canvas template has no data block')
-const base = JSON.parse(template.slice(start, end))
+const base = parsePayload(template.slice(start, end))
 const MAX_BODY = 2_500_000
 const MAX_PAGE = 250_000
 const NAME = /^[a-z0-9][a-z0-9._-]{0,79}\.html$/i
@@ -81,7 +81,7 @@ const canvasHtml = (project, id) => {
     loose: [], files: Object.fromEntries(project.pages.map((p) => [p.file, `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${p.name.replace(/[<>&"]/g, '')}</title></head><body>${p.html}</body></html>`])),
     meta: Object.fromEntries(project.pages.map((p) => [p.file, { levers: [], fluid: false, play: false }])),
     assets: {}, comments: null, room: null, url: publicUrl(id), play: true, links: [{ text: 'About', href: `${SITE}/design-canvas/` }, { text: 'Create', href: `${SITE}/design-canvas/create/` }], serve: false }
-  const data = JSON.stringify(payload).replace(/</g, '\\u003c').replace(/>/g, '\\u003e')
+  const data = payloadJson(payload)
   const lines = project.lines.map(({ kind, event }) => `<!-- ${kind} ${JSON.stringify(event).replace(/--/g, '-\\u002d')} -->\n`).join('')
   const page = (template.slice(0, start) + data + template.slice(end)).replace(/^<!-- (?:board|comment|edit) \{.*\} -->\r?\n/gm, '')
   return page.replace(/<\/body>\s*<\/html>\s*$/i, `${lines}</body></html>`)

@@ -361,3 +361,21 @@ test('a long prototype is written in pieces no tool has to read whole, and reads
   assert.deepEqual(parsePayload(json), payload)
   assert.deepEqual(parsePayload(JSON.stringify(payload)), payload)
 })
+
+test('a data: URI repeated across prototypes is written once and read back where it was', () => {
+  const font = `data:font/woff;base64,${'A'.repeat(5000)}`
+  const payload = { files: { 'a.html': `<style>@font-face{src:url("${font}")}</style>`, 'b.html': `<img src="${font}">` }, assets: { 's.css': { text: `x{background:url(${font})}` } } }
+  const json = payloadJson(payload)
+  assert.equal(json.split('A'.repeat(1000)).length - 1, 5)
+  assert.deepEqual(parsePayload(json), payload)
+})
+
+test('a stylesheet repeated across prototypes is written once, its own data: URIs too, and read back whole', () => {
+  const font = `data:font/woff;base64,${'A'.repeat(5000)}`
+  const css = `@font-face{src:url("${font}")}\n${'.x{color:red}'.repeat(500)}`
+  const payload = { files: { 'a.html': `<style>${css}</style><p>a`, 'b.html': `<style id="s">${css}</style><img src="${font}">` } }
+  const json = payloadJson(payload)
+  assert.equal(json.split('.x{color:red}'.repeat(100)).length - 1, 5)
+  assert.equal(json.split('A'.repeat(1000)).length - 1, 5)
+  assert.deepEqual(parsePayload(json), payload)
+})

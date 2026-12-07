@@ -35,8 +35,35 @@ export const CANVAS_MARK = 'review-canvas'
  * stack on one 9 MB prototype. So a string longer than PAYLOAD_PIECE is written as its pieces,
  * `{"$join": [...]}`, and read back whole. A block written before this, with plain strings, reads the same. */
 export const PAYLOAD_PIECE = 32768
+/** Prototypes on one canvas carry the same fonts, pictures and stylesheets written in, and a canvas of forty
+ * screens wrote each one forty times: 120 MB, past what GitHub takes. So each base64 data: URI at least
+ * BLOB_MIN long, and each <style> body at least STYLE_MIN long, is written once, in `$blobs`, and every place
+ * it was is `__RC_BLOB__<n>__` (a style's own text may name URIs the same way); read back, each goes back
+ * where it was, so the payload a page or the server works with is the same as before. */
+export const BLOB_MIN = 256
+export const STYLE_MIN = 4096
+const BLOB_URI = /data:[\w.+-]+\/[\w.+-]+(?:;[\w.+=-]+)*;base64,[A-Za-z0-9+/=]+/g
+const BLOB_STYLE = /(<style\b[^>]*>)([\s\S]*?)(<\/style>)/gi
+const BLOB_REF = /__RC_BLOB__(\d+)__/g
+const mapStrings = (value, fn) =>
+  typeof value === 'string' ? fn(value)
+    : Array.isArray(value) ? value.map((v) => mapStrings(v, fn))
+    : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, mapStrings(v, fn)]))
+    : value
 export function payloadJson(payload) {
-  return JSON.stringify(payload, (key, value) => {
+  const blobs = []
+  const index = new Map()
+  const ref = (text) => {
+    if (!index.has(text)) index.set(text, blobs.push(text) - 1)
+    return `__RC_BLOB__${index.get(text)}__`
+  }
+  let shared = mapStrings(payload, (s) =>
+    s.length < BLOB_MIN ? s
+      : s.replace(BLOB_URI, (uri) => (uri.length < BLOB_MIN ? uri : ref(uri)))
+        .replace(BLOB_STYLE, (all, open, css, close) => (css.length < STYLE_MIN ? all : `${open}${ref(css)}${close}`)),
+  )
+  if (blobs.length) shared = { ...shared, $blobs: blobs }
+  return JSON.stringify(shared, (key, value) => {
     if (typeof value !== 'string' || value.length <= PAYLOAD_PIECE) return value
     const pieces = []
     for (let i = 0; i < value.length; i += PAYLOAD_PIECE) pieces.push(value.slice(i, i + PAYLOAD_PIECE))
@@ -44,7 +71,12 @@ export function payloadJson(payload) {
   }).replace(/</g, '\\u003c').replace(/>/g, '\\u003e')
 }
 export function parsePayload(text) {
-  return JSON.parse(text, (key, value) => (value && typeof value === 'object' && Array.isArray(value.$join) && Object.keys(value).length === 1 ? value.$join.join('') : value))
+  const data = JSON.parse(text, (key, value) => (value && typeof value === 'object' && Array.isArray(value.$join) && Object.keys(value).length === 1 ? value.$join.join('') : value))
+  if (!data || typeof data !== 'object' || !Array.isArray(data.$blobs)) return data
+  const { $blobs: blobs, ...rest } = data
+  const whole = []
+  const expand = (s) => (s.includes('__RC_BLOB__') ? s.replace(BLOB_REF, (all, n) => (n in blobs ? (whole[n] ??= expand(blobs[n])) : all)) : s)
+  return mapStrings(rest, expand)
 }
 export const EVENT_PREFIX = 'comment '
 export const LIMITS = { name: 80, text: 4000, frame: 240, events: 5000 }

@@ -681,6 +681,16 @@ export async function check(options, { buildCanvas, serveCanvas } = {}) {
       if (editingOn && /\/api\//.test(r.url())) problems.push(`from disk, a request left the page: ${r.url()}`)
     })
     const opfs = (name) => p2.evaluate(async (name) => (await (await (await navigator.storage.getDirectory()).getFileHandle(name)).getFile()).text(), name)
+    // Writes queue behind the canvas's own, and a large canvas takes seconds to write: a check on
+    // the folder waits for it to come true, up to a minute, rather than a fixed pause.
+    const eventually = async (test) => {
+      for (const t0 = Date.now(); Date.now() - t0 < 60000; await p2.waitForTimeout(250)) {
+        try {
+          if (await test()) return true
+        } catch {}
+      }
+      return false
+    }
     try {
       await p2.addInitScript((files) => {
         window.showDirectoryPicker = async () => {
@@ -750,8 +760,9 @@ export async function check(options, { buildCanvas, serveCanvas } = {}) {
           dc.editor.select(f, [f.doc.querySelector(`[data-cv="${cv}"]`)])
           dc.editor.setStyle({ color: '#cc0000' })
         }, [target.key, textSel])
-        await p2.waitForTimeout(1200)
-        must((await opfs(file)) === applyEdit(original, { op: 'style', cv: textSel, props: { color: '#cc0000' } }).src, `${file} is not exactly the intended edit`)
+        const want = applyEdit(original, { op: 'style', cv: textSel, props: { color: '#cc0000' } }).src
+        must(await eventually(async () => (await opfs(file)) === want), `${file} is not exactly the intended edit`)
+        await eventually(async () => (await opfs('canvas.html')).includes('color: #cc0000'))
         const canvasNow = await opfs('canvas.html')
         must(/^<!-- edit \{"op":"style"/m.test(canvasNow), 'no edit line in canvas.html')
         must(canvasNow.includes('color: #cc0000'), 'the inlined copy in canvas.html was not refreshed')
@@ -777,8 +788,7 @@ export async function check(options, { buildCanvas, serveCanvas } = {}) {
         await p2.waitForTimeout(300)
         await p2.fill('#thread textarea', 'left with no server --> ok')
         await p2.click('#thread button[type=submit]')
-        await p2.waitForTimeout(800)
-        must((await opfs('canvas.html')).includes('left with no server -\\u002d> ok'), 'the comment line is not in canvas.html')
+        must(await eventually(async () => (await opfs('canvas.html')).includes('left with no server -\\u002d> ok')), 'the comment line is not in canvas.html')
         await p2.keyboard.press('Escape')
         await p2.keyboard.press('c')
         await p2.mouse.click(760, 480)
@@ -786,8 +796,7 @@ export async function check(options, { buildCanvas, serveCanvas } = {}) {
         must(!/\bnull\b/.test(await p2.textContent('#thread')), 'a new comment box shows "null"')
         await p2.keyboard.press('Escape')
         await p2.keyboard.press('Control+z')
-        await p2.waitForTimeout(1200)
-        must((await opfs(file)) === original, `undo did not give ${file} back`)
+        must(await eventually(async () => (await opfs(file)) === original), `undo did not give ${file} back`)
       })
 
       await step('From disk: an artboard is made in the folder and drawn without a reload', async () => {
@@ -808,7 +817,7 @@ export async function check(options, { buildCanvas, serveCanvas } = {}) {
         must(await p2.evaluate(() => /Editing/.test(document.querySelector('#canvas-mode').textContent)), 'editing turned off')
         const seen = await p2.evaluate(() => ({ hint: document.querySelector('#hint').textContent, loose: (window.designCanvas.data.loose || []).map((l) => l.file), all: window.designCanvas.allFrames.map((f) => `${f.file}@${f.page}`), page: window.designCanvas.page }))
         must(await p2.evaluate(() => window.designCanvas.frames.some((f) => f.file === 'new-board.html')), `no frame for the new file: ${JSON.stringify(seen)}`)
-        must(/<main[\s>]/.test(await opfs('new-board.html')), 'new-board.html was not written')
+        must(await eventually(async () => /<main[\s>]/.test(await opfs('new-board.html'))), 'new-board.html was not written')
       })
 
       await step('From disk: a picture dropped on the board is saved into images/ and placed', async () => {

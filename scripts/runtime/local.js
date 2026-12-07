@@ -97,20 +97,36 @@
 
   // One write at a time, in the order asked.
   let queue = Promise.resolve()
+  const waiting = new Map()
   const write = (rel, text) => {
     if (play) {
       edited.add(rel)
       keep()
       return Promise.resolve()
     }
-    queue = queue.then(async () => {
+    // Writes to one file that are still waiting collapse into the newest, so a run of edits on a
+    // large canvas writes it once rather than once per edit; a write that fails does not stop the
+    // ones after it.
+    const job = waiting.get(rel)
+    if (job) {
+      job.text = text
+      return job.done
+    }
+    const me = { text }
+    waiting.set(rel, me)
+    me.done = queue.catch(() => {}).then(async () => {
+      waiting.delete(rel)
       const w = await (await fileHandle(rel, true)).createWritable()
-      await w.write(text)
+      await w.write(me.text)
       await w.close()
       const f = await (await fileHandle(rel)).getFile()
       seen.set(rel, f.lastModified)
     })
-    return queue
+    queue = me.done.catch((e) => {
+      console.error(`design-canvas: could not write ${rel}: ${e?.name ?? ''} ${e?.message ?? e}`)
+      dc.hint(`Could not save ${rel}: ${e?.message ?? e}`, 6000)
+    })
+    return me.done
   }
 
   // A prototype made self-contained, as build does: its stylesheets shared as assets, its local
